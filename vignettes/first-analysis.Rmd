@@ -1,0 +1,113 @@
+---
+title: "Your first analysis, click by click"
+output:
+  rmarkdown::html_vignette:
+    toc: false
+vignette: >
+  %\VignetteIndexEntry{Your first analysis, click by click}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, out.width = "100%")
+```
+
+You do not need to write code. This page takes you through one analysis, from
+data to a Word report. It uses an example that comes with DJiTMetrics, so you
+can follow every step.
+
+DJiTMetrics does not invent new methods. It runs established R packages for you
+and explains the output. Under each result you can read which package did the
+calculation.
+
+## Step 1. Open the window
+
+In RStudio, open the **Addins** menu and click **DJiTMetrics**. This is the only
+step outside the window. You can also type this line and press Enter:
+
+```{r, echo = TRUE, eval = FALSE}
+DJiTMetrics::run_djitmetrics()
+```
+
+## Step 2. Open your data
+
+Go to **1. Data**. Click **Browse** to open an Excel, CSV, Stata, SPSS or SAS
+file. For this tour, choose *Danish money demand* under **Or try an example** and
+click **Open example**.
+
+Check the bar at the top. It shows the number of rows, the period and the number
+of variables. If your own dates are not recognised, choose the date column and
+click **Apply**. For panel data, also choose the column with countries or firms.
+
+```{r}
+knitr::include_graphics("pictures/data.png")
+```
+
+## Step 3. Clean the data and fill gaps
+
+- **2. Clean and transform** finds outliers, wrong codes and repeated rows. It also creates logs,
+  first differences and returns.
+- **3. Fill gaps** fills missing values inside a series (interpolation).
+- **4. Extend** adds values before or after the sample (extrapolation).
+
+Every estimated value is marked. Extrapolated values stay out of your models
+unless you decide otherwise. The example data have no gaps, so you can go on.
+
+## Step 4. Look at the data
+
+On **5. Plots**, choose a plot and the variables. The picture shows *Multiple line
+graphs* for money (LRM) and income (LRY). Under **Show the data as**, you can switch from levels to
+logs, differences or returns. You can download each plot or add it to
+the report.
+
+```{r}
+knitr::include_graphics("pictures/plots.png")
+```
+
+## Step 5. Choose a method
+
+On **6. Choose method**, say what you want to explain and with which variables.
+Then click the button for advice. DJiTMetrics tests the data and suggests methods
+that fit, with reasons.
+
+```{r}
+knitr::include_graphics("pictures/choose.png")
+```
+
+## Step 6. Run the analysis
+
+On **7. Analyse**, choose the method and the variables, and click **Run**. Read the
+page from top to bottom: the answer in plain words, the points to check, and then
+the tables and plots.
+
+```{r}
+knitr::include_graphics("pictures/result.png")
+```
+
+Some methods need one more R package. DJiTMetrics then asks whether to install it.
+Nothing is installed unless you click **Yes, install**. Afterwards, click **Run**
+again.
+
+## Step 7. Make the report
+
+On **8. Report**, first run the reviewer check. It lists points that a referee may
+raise. Then download the Word report, with tables, plots, references and the
+packages to cite.
+
+```{r}
+knitr::include_graphics("pictures/report.png")
+```
+
+## Keep your work
+
+- **Save project** on tab 8 saves everything in one file. Open it again on tab 1.
+- Tick **Save my last session on this computer** on tab 1 if you want to continue
+  automatically next time. It is off until you tick it.
+
+## Before you publish
+
+DJiTMetrics does the calculations. The research design is still your decision.
+Read the warnings, run the robustness check, and cite both the method and the R
+package. Tab **9. Validation** compares results with published values on your own
+computer.

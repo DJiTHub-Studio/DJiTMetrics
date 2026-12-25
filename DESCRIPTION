@@ -1,0 +1,32 @@
+Package: DJiTMetrics
+Type: Package
+Title: Point-and-Click Econometrics, Forecasting and Machine Learning
+Version: 0.8.0
+Authors@R: c(
+    person("Dasauki", "Musa", email = "mdasauki@gmail.com",
+           role = c("aut", "cre")),
+    person("DJiTHub", role = "cph"))
+Copyright: file inst/COPYRIGHTS
+Description: A browser-based interface that runs established R packages for
+    researchers who do not write code. Import, download and clean time series and
+    panel data, fill gaps, convert frequencies, extrapolate, draw charts, choose a
+    method, estimate time series, panel, survey, policy evaluation, quantile,
+    volatility and connectedness models, check robustness, and export the results
+    to Word, Excel and LaTeX. Every click is recorded as R code that reproduces
+    the analysis.
+License: GPL-3
+URL: https://github.com/DJiTHub-Studio/DJiTMetrics
+BugReports: https://github.com/DJiTHub-Studio/DJiTMetrics/issues
+Encoding: UTF-8
+Depends: R (>= 4.1.0)
+Imports: shiny, bslib, DT, readxl, ggplot2, urca, forecast, plm, quantreg,
+    vars, sandwich, jsonlite, lmtest, strucchange, ARDL, MASS, officer,
+    flextable, datasets, grDevices, stats, utils
+Suggests: did, Synth, rdrobust, rddensity, ConnectednessApproach, zoo,
+    rugarch, rmgarch, Westerlund, survival, glmnet, ranger, gbm, e1071,
+    nnet, rpart, xgboost, haven, writexl, rstudioapi, knitr, rmarkdown,
+    testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Collate: 'engines.R' 'data.R' 'colours.R' 'clean.R' 'fill.R' 'extend.R' 'analysis.R' 'plots.R' 'result.R' 'report.R' 'models_ts.R' 'models_fin.R' 'connect_versions.R' 'models_panel.R' 'models_policy.R' 'models_panel2.R' 'models_survey.R' 'models_ts2.R' 'models_ml.R' 'validation.R' 'worldbank.R' 'methods.R' 'app.R'
+RoxygenNote: 7.3.1

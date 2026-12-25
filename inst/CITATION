@@ -1,0 +1,11 @@
+bibentry(
+  bibtype = "Manual",
+  title = "DJiTMetrics: Point-and-Click Econometrics, Forecasting and Machine Learning",
+  author = person("Dasauki", "Musa"),
+  organization = "DJiTHub Studio",
+  year = "2026",
+  note = paste("R package version", meta$Version),
+  textVersion = paste0("Musa, D. (2026). DJiTMetrics: Point-and-Click Econometrics, ",
+    "Forecasting and Machine Learning. R package version ", meta$Version,
+    ". DJiTHub Studio.")
+)

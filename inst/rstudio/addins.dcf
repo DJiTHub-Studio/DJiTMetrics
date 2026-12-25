@@ -1,0 +1,4 @@
+Name: DJiTMetrics: open the point-and-click window
+Description: Opens the DJiTMetrics econometrics interface in your browser.
+Binding: run_djitmetrics
+Interactive: true

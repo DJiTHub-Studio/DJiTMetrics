@@ -1,0 +1,28 @@
+DJiTMetrics
+A product of DJiTHub Studio
+Copyright (C) 2026 DJiTHub
+Written by Dasauki Musa
+
+This covers only the material written for DJiTMetrics: the window, the data
+tools, the links to other packages, the explanations, the reports, the help
+pages and the calculations marked "DJiTMetrics' own code" on tab 9.
+It is released under the GNU General Public License, version 3.
+
+OTHER PEOPLE'S PACKAGES
+DJiTMetrics runs other R packages, such as did, ConnectednessApproach,
+rugarch, rmgarch, Synth, rdrobust, plm, urca, vars, ARDL, quantreg, forecast
+and shiny. They are not copied into DJiTMetrics. They are installed
+separately from CRAN, remain the property of their authors, and keep their own
+licences. DJiTMetrics claims no copyright in them. The full list is in the
+fields Imports and Suggests of the DESCRIPTION file.
+
+STATISTICAL METHODS
+The methods were developed by the researchers cited in the reports. No
+ownership of any method is claimed.
+
+DATA
+inst/examples/demgbp.csv: daily returns of the Deutschmark against the British
+pound (Bollerslev and Ghysels, 1996, Journal of Business and Economic
+Statistics, 14, 139-151), as distributed in the R package fGarch.
+Other real example data are read from the R packages that contain them. The
+practice data are simulated.
