@@ -240,9 +240,16 @@ cm_import <- function(file, sheet = 1, name = basename(file)) {
     if (length(x$labels$val)) paste0(
       " Codes with names were kept as numbers; the names are used in tables."))
 }
+# display format of a Stata column, such as "%tq"; haven 2.6 and later keep it behind meta()
+stata_format <- function(z) {
+  f <- attr(z, "format.stata", exact = TRUE)
+  if (is.null(f) && "meta" %in% getNamespaceExports("haven")) f <- tryCatch(
+    attr(getExportedValue("haven", "meta")(z), "format", exact = TRUE), error = function(e) NULL)
+  if (is.character(f)) f else NULL
+}
 # Stata, SPSS and SAS columns as plain numbers, text or dates
 plain_column <- function(z) {
-  f <- attr(z, "format.stata")
+  f <- stata_format(z)
   if (inherits(z, c("Date", "POSIXct", "difftime"))) return(
     if (inherits(z, "difftime")) as.numeric(z) else format(as.Date(z)))
   if (is.character(z)) {

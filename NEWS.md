@@ -1,3 +1,7 @@
+# DJiTMetrics 0.8.1
+
+* Quarterly and monthly dates in Stata files are read correctly with haven 2.6 and later.
+
 # DJiTMetrics 0.8.0
 
 * Transformations: log, first and second difference, difference of the log, log return, simple return, change on
