@@ -301,12 +301,12 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
   l <- labels_of(x)
   th <- theme_cm(size)
   f <- list(t = tn[seq_len(n_periods(x))], lab = period_labels(x), dated = x$dated)
-  T <- length(f$t)
+  TT <- length(f$t)
   ax <- axis_of(f)
   v <- vars[1]
   yl <- if (nzchar(ylab)) ylab else if (length(vars) == 1) v else NULL
   ev <- parse_events(events, x)
-  step <- if (T > 1) f$t[2] - f$t[1] else 1
+  step <- if (TT > 1) f$t[2] - f$t[1] else 1
   shade <- function(g, top = TRUE) {
     if (is.null(ev)) return(g)
     ev$a <- ev$a - step / 2
@@ -333,7 +333,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
     s <- levels(d$s)
     ok <- d[!is.na(d$y),]
     g <- ggplot2::ggplot(d, ggplot2::aes(.data$t, .data$y, colour = .data$s)) +
-      ggplot2::geom_line(linewidth = if (T > 400) .4 else .9, na.rm = TRUE) +
+      ggplot2::geom_line(linewidth = if (TT > 400) .4 else .9, na.rm = TRUE) +
       ggplot2::scale_colour_manual(values = setNames(cols, s)) + th + ax + ggplot2::labs(y = ylab)
     if (points) g <- g + ggplot2::geom_point(size = 1.8, na.rm = TRUE)
     if (end_labels && length(s) > 1) {
@@ -353,7 +353,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
   }
   rows <- if (pan) complete.cases(D[vars]) else complete.cases(D[vars])
   at_period <- function(p) {
-    if (!nzchar(p)) p <- f$lab[T]
+    if (!nzchar(p)) p <- f$lab[TT]
     if (!p %in% f$lab) stop2("Choose a period that is in the data.")
     p
   }
@@ -374,7 +374,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
         do.call(rbind,
           lapply(vars, function(n) {
             M <- as_wide(x, n)[, us, drop = FALSE]
-            if (length(units)) data.frame(t = f$t, y = as.vector(M), s = n, u = rep(us, each = T)) else {
+            if (length(units)) data.frame(t = f$t, y = as.vector(M), s = n, u = rep(us, each = TT)) else {
               a <- rowMeans(M, na.rm = TRUE)
               a[!is.finite(a)] <- NA
               data.frame(t = f$t, y = a, s = n)
@@ -389,7 +389,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
         if (colours) ggplot2::ggplot(d, ggplot2::aes(.data$t, .data$y, colour = .data$s)) else
         ggplot2::ggplot(d, ggplot2::aes(.data$t, .data$y))
       one <- !multi && !colours
-      ln <- list(linewidth = if (T > 400) .4 else .8, na.rm = TRUE)
+      ln <- list(linewidth = if (TT > 400) .4 else .8, na.rm = TRUE)
       pt <- list(size = 1.5, na.rm = TRUE)
       if (one) ln$colour <- pt$colour <- pal[1]
       g <- shade(
@@ -427,9 +427,9 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
       e <- data.frame(t = f$t, y = z, p = factor(pn[2], pn))
       e <- e[!is.na(e$y),]
       shade(ggplot2::ggplot(d, ggplot2::aes(.data$t, .data$y)) +
-          ggplot2::geom_line(colour = pal[1], linewidth = if (T > 400) .5 else .9, na.rm = TRUE) +
+          ggplot2::geom_line(colour = pal[1], linewidth = if (TT > 400) .5 else .9, na.rm = TRUE) +
           ggplot2::geom_segment(data = e, ggplot2::aes(xend = .data$t, yend = 0), colour = pal[2],
-            linewidth = max(.25, min(3, 300 / T))) +
+            linewidth = max(.25, min(3, 300 / TT))) +
           ggplot2::facet_wrap(~p, ncol = 1, scales = "free_y"), FALSE) + th + ax +
         ggplot2::labs(y = if (nzchar(ylab)) ylab)
     },
@@ -469,7 +469,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
     growth = {
       z <- D[[v]]
       if (any(z <= 0, na.rm = TRUE)) stop2("Growth needs positive values.")
-      d <- data.frame(t = f$t, y = c(NA, 100 * (z[-1] / z[-T] - 1)))
+      d <- data.frame(t = f$t, y = c(NA, 100 * (z[-1] / z[-TT] - 1)))
       d <- d[!is.na(d$y),]
       d$s <- factor(ifelse(d$y >= 0, "Rise", "Fall"), c("Rise", "Fall"))
       shade(ggplot2::ggplot(d, ggplot2::aes(.data$t, .data$y, fill = .data$s)) +
@@ -481,8 +481,8 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
     rolling = {
       z <- D[[v]]
       w <- if (x$dated) c("1" = 5, "4" = 8, "12" = 12)[[as.character(x$freq)]] else 22
-      if (T < 2 * w) stop2("The series is too short for a rolling window of ", w, " periods.")
-      r <- function(fn) c(rep(NA, w - 1), vapply(w:T, function(i) fn(z[(i - w + 1):i]), 1))
+      if (TT < 2 * w) stop2("The series is too short for a rolling window of ", w, " periods.")
+      r <- function(fn) c(rep(NA, w - 1), vapply(w:TT, function(i) fn(z[(i - w + 1):i]), 1))
       pn <- c(paste0(v, " and its rolling mean"), "Rolling standard deviation")
       d <- rbind(data.frame(t = f$t, y = z, s = "Series", p = pn[1]),
         data.frame(t = f$t, y = r(mean), s = "Rolling mean", p = pn[1]),
@@ -602,7 +602,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
         ggplot2::labs(x = v, y = "Density", caption = paste0("N = ", length(z)))
     },
     box = {
-      if (pan && T <= 25) { d <- data.frame(p = factor(l, f$lab), y = D[[v]]) } else {
+      if (pan && TT <= 25) { d <- data.frame(p = factor(l, f$lab), y = D[[v]]) } else {
         if (!x$dated) stop2("This chart needs annual, quarterly or monthly data.")
         y <- floor(tn + 1e-6)
         d <- data.frame(p = factor(paste0(y %/% 10 * 10, "s")), y = D[[v]])
@@ -690,7 +690,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
       neg <- any(d$y < 0, na.rm = TRUE) && any(d$y > 0, na.rm = TRUE)
       ggplot2::ggplot(d,
         ggplot2::aes(.data$t, .data$u, fill = if (log_scale) log10(.data$y) else .data$y)) +
-        ggplot2::geom_tile(colour = if (length(m) < 40 && T < 60) "white" else NA, linewidth = .4) + (if (
+        ggplot2::geom_tile(colour = if (length(m) < 40 && TT < 60) "white" else NA, linewidth = .4) + (if (
           neg) div_scale(max(abs(d$y), na.rm = TRUE), v) else seq_scale(
             if (log_scale) paste0(v, " (log10)") else v)) + th + ax +
         ggplot2::scale_y_discrete(breaks = function(b) if (length(b) > 50) b[
@@ -706,7 +706,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
         cp <- p
       } else {
         z <- tapply(D[[v]], factor(x$ent, units_of(x)), mean, na.rm = TRUE)
-        cp <- paste("average,", f$lab[1], "to", f$lab[T])
+        cp <- paste("average,", f$lab[1], "to", f$lab[TT])
       }
       n <- units_of(x)
       ok <- !is.na(z)
@@ -725,7 +725,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
     dumbbell = ,
     slope = {
       a <- if (nzchar(period)) at_period(period) else f$lab[1]
-      b <- if (nzchar(period2)) at_period(period2) else f$lab[T]
+      b <- if (nzchar(period2)) at_period(period2) else f$lab[TT]
       if (a == b) stop2("Choose two different periods.")
       d <- data.frame(u = units_of(x), a = D[[v]][l == a], b = D[[v]][l == b])
       d <- d[complete.cases(d),]
@@ -772,9 +772,9 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
       if (length(units) > 8) stop2("Highlight at most eight units.")
       R <- t(apply(-M, 1, rank, na.last = "keep", ties.method = "first"))
       us <- colnames(M)
-      if (!length(units)) units <- us[order(R[T,])][1:min(5, length(us))]
+      if (!length(units)) units <- us[order(R[TT,])][1:min(5, length(us))]
       mx <- min(max(R, na.rm = TRUE), 20)
-      d <- data.frame(t = f$t, y = as.vector(R), s = rep(us, each = T))
+      d <- data.frame(t = f$t, y = as.vector(R), s = rep(us, each = TT))
       d$y[d$y > mx] <- NA
       h <- d[d$s %in% units,]
       h$s <- factor(h$s, units)
@@ -783,7 +783,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
         ggplot2::geom_line(colour = "#d8dce2", linewidth = .6, na.rm = TRUE) +
         ggplot2::geom_line(data = h, ggplot2::aes(colour = .data$s), linewidth = 1.2, na.rm = TRUE) +
         ggplot2::geom_point(data = h, ggplot2::aes(colour = .data$s),
-          size = if (T > 30) 1.2 else 2.2, na.rm = TRUE) + ggplot2::scale_colour_manual(
+          size = if (TT > 30) 1.2 else 2.2, na.rm = TRUE) + ggplot2::scale_colour_manual(
             values = setNames(pal[seq_along(units)], units)) + ggplot2::geom_text(data = e,
               ggplot2::aes(label = .data$s), hjust = 0, nudge_x = diff(range(f$t)) * .02,
               size = size / 3.8, colour = INK) + ggplot2::scale_y_reverse(
@@ -794,7 +794,7 @@ cm_plot <- function(x, type, vars, units = character(), period = "", period2 = "
           caption = if (max(R, na.rm = TRUE) > mx) paste("Top", mx, "ranks shown"))
     },
     ridge = {
-      k <- unique(round(seq(1, T, length.out = min(T, 10))))
+      k <- unique(round(seq(1, TT, length.out = min(TT, 10))))
       z <- if (log_scale) {
         if (any(D[[v]] <= 0, na.rm = TRUE)) stop2("A log scale needs positive values only.")
         log10(D[[v]])

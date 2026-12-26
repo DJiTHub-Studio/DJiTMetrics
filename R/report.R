@@ -89,7 +89,7 @@ bounds_pretty <- function(r) {
   f <- function(b, nm) data.frame(Test = c(nm, "", ""), Statistic = c(num(b$stat), "", ""),
     Level = b$cv$Level, `I(0) bound` = num(b$cv$Lower_I0), `I(1) bound` = num(b$cv$Upper_I1),
     check.names = FALSE)
-  rbind(f(r$F, "F-test"), if (!is.null(r$T)) f(r$T, "t-test"))
+  rbind(f(r$FF, "F-test"), if (!is.null(r$TT)) f(r$TT, "t-test"))
 }
 diag_pretty <- function(r) {
   d <- r$diag

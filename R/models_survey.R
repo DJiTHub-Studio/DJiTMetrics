@@ -97,12 +97,12 @@ cm_survey <- function(x, y, xvars,
   nx <- colnames(X)
   k <- ncol(X)
   sx <- apply(X, 2, sd)
-  T <- list()
+  TT <- list()
   extra <- NULL
   P <- list()
   sm <- c(Observations = n)
   ordered <- model %in% c("ologit", "oprobit")
-  F <- if (model %in% c("logit", "ologit")) stats::plogis else stats::pnorm
+  FF <- if (model %in% c("logit", "ologit")) stats::plogis else stats::pnorm
   f <- if (model %in% c("logit", "ologit")) stats::dlogis else stats::dnorm
   nc <- NULL
   if (model == "linear") {
@@ -138,11 +138,11 @@ cm_survey <- function(x, y, xvars,
       w <- c(w, "Some rows are predicted almost perfectly. Check for very small groups.")
     }
     et <- drop(Z %*% b)
-    p <- F(et)
+    p <- FF(et)
     H <- solve(crossprod(Z * sqrt(f(et)^2 / (p * (1 - p)))))
     if (model == "probit") {
       q <- 2 * Y - 1
-      l <- q * f(et) / F(q * et)
+      l <- q * f(et) / FF(q * et)
       H <- solve(crossprod(Z * sqrt(l * (l + et))))
       S <- Z * l
     } else S <- Z * (Y - p)
@@ -150,7 +150,7 @@ cm_survey <- function(x, y, xvars,
     ll <- sum(ifelse(Y == 1, log(p), log(1 - p)))
     ll0 <- n * (mean(Y) * log(mean(Y)) + (1 - mean(Y)) * log(1 - mean(Y)))
     cf <- coef_df(b, V, Inf)
-    pred <- function(X, b) matrix(F(drop(cbind(1, X) %*% b)), ncol = 1)
+    pred <- function(X, b) matrix(FF(drop(cbind(1, X) %*% b)), ncol = 1)
     lab <- NULL
   } else if (ordered) {
     yo <- factor(Y, u)
@@ -170,7 +170,7 @@ cm_survey <- function(x, y, xvars,
       th <- t / c(sx, rep(1, J - 1))
       e <- drop(X %*% th[1:k])
       z <- c(-Inf, th[-(1:k)], Inf)
-      log(pmax(F(z[at + 1] - e) - F(z[at] - e), 1e-300))
+      log(pmax(FF(z[at + 1] - e) - FF(z[at] - e), 1e-300))
     }
     t0 <- b * sc
     o <- stats::nlminb(t0, function(t) -sum(lls(t)),
@@ -190,7 +190,7 @@ cm_survey <- function(x, y, xvars,
     pred <- function(X, b) {
       e <- drop(X %*% b[1:k])
       z <- c(-Inf, b[-(1:k)], Inf)
-      vapply(1:J, function(j) F(z[j + 1] - e) - F(z[j] - e), numeric(nrow(X)))
+      vapply(1:J, function(j) FF(z[j + 1] - e) - FF(z[j] - e), numeric(nrow(X)))
     }
     lab <- paste0("P(", y, " = ", u, ")")
   } else {
@@ -294,7 +294,7 @@ cm_survey <- function(x, y, xvars,
     "Ordinary standard errors. "
   rn <- if (length(ref)) paste0("Reference groups: ",
     paste0(names(ref), " = ", ref, collapse = ", "), ". ")
-  T[["Regression results"]] <- coef_table(cf, paste0(STAR_NOTE, " ", sn, rn, foot, " N = ", n, "."))
+  TT[["Regression results"]] <- coef_table(cf, paste0(STAR_NOTE, " ", sn, rn, foot, " N = ", n, "."))
   pct <- model %in% c("logit", "probit") || ordered
   say <- NULL
   if (model != "linear") {
@@ -305,11 +305,11 @@ cm_survey <- function(x, y, xvars,
       M2 <- matrix(paste0("(", num(sa, 4), ")"), k, byrow = TRUE)
       D <- data.frame(Variable = as.vector(rbind(nx, "")), check.names = FALSE)
       for (j in seq_along(u)) D[[paste0(y, " = ", u[j])]] <- as.vector(rbind(M[, j], M2[, j]))
-      T[["Average marginal effects on each outcome"]] <- tbl(D,
+      TT[["Average marginal effects on each outcome"]] <- tbl(D,
         paste0("Change in the probability of each outcome. Each row adds up to zero. ", STAR_NOTE))
     } else {
       W <- AM
-      T[["Average marginal effects"]] <- coef_table(AM[names(AM) != "Outcome"],
+      TT[["Average marginal effects"]] <- coef_table(AM[names(AM) != "Outcome"],
         paste0(
           if (pct) paste0("Change in the probability that ", y, " = 1, averaged over all rows.") else
             paste0("Change in the expected value of ", y, ", including rows at the limit."),
@@ -340,7 +340,7 @@ cm_survey <- function(x, y, xvars,
   } else say <- effect_text(cf, y, nx)
   if (model %in% c("logit", "ologit")) {
     i <- cf$Term %in% nx
-    T[["Odds ratios"]] <- tbl(
+    TT[["Odds ratios"]] <- tbl(
       data.frame(Variable = cf$Term[i],
         `Odds ratio` = paste0(num(exp(cf$Coefficient[i])), stars(cf$p_value[i])),
         `Lower 95%` = num(exp(cf$Coefficient[i] - 1.959964 * cf$Std_error[i])),
@@ -363,7 +363,7 @@ cm_survey <- function(x, y, xvars,
     lk <- stats::coef(
       summary(suppressWarnings(stats::glm(Y ~ et + I(et^2), family = stats::binomial(model)))))
     lk <- if (nrow(lk) > 2) lk[3, 3:4] else c(NA, NA)
-    T[["Model fit"]] <- tbl(
+    TT[["Model fit"]] <- tbl(
       data.frame(
         Check = c("Correctly classified", "If always guessing the larger group",
           "Area under the ROC curve", "Hosmer-Lemeshow test", "Link test (functional form)"),
@@ -398,7 +398,7 @@ cm_survey <- function(x, y, xvars,
       },
       numeric(k))
     bb <- matrix(bb, k)
-    T[["Parallel lines check"]] <- tbl(
+    TT[["Parallel lines check"]] <- tbl(
       data.frame(Variable = nx, `Ordered model` = num(b[1:k]),
         setNames(as.data.frame(matrix(num(bb), k)), paste0("Outcome of ", u[-1], " or more")),
         check.names = FALSE),
@@ -435,7 +435,7 @@ cm_survey <- function(x, y, xvars,
   new_result(
     paste0(sub(" \\(.*", "", names(CHOICE)[CHOICE == model]),
       if (model == "linear") "" else " model", " for ", y),
-    c(paste0("The model uses ", n, " rows.", if (model == "tobit") paste0(" ", foot)), say), w, T,
+    c(paste0("The model uses ", n, " rows.", if (model == "tobit") paste0(" ", foot)), say), w, TT,
     P, cf, sm, y, NULL,
     raw = list(ame = if (model != "linear") AM, b = b, V = V, ll = if (model != "linear") ll))
 }

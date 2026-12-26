@@ -51,15 +51,15 @@ FC_ML <- c("linear", "lasso", "rf", "gbm", "xgb", "svm", "knn")
 fc_features <- function(z, P, freq, d, L, idx) {
   n <- length(z)
   u <- if (d) c(NA, diff(z)) else z
-  F <- vapply(0:(L - 1), function(j) lagv(u, j), numeric(n))
-  colnames(F) <- paste0(if (d) "change" else "value", ", lag ", 1:L)
+  FF <- vapply(0:(L - 1), function(j) lagv(u, j), numeric(n))
+  colnames(FF) <- paste0(if (d) "change" else "value", ", lag ", 1:L)
   if (length(P)) for (v in colnames(P)) {
     q <- P[, v]
     G <- vapply(0:1, function(j) lagv(q, j), numeric(n))
     colnames(G) <- paste0(v, ", lag ", 1:2)
-    F <- cbind(F, G)
+    FF <- cbind(FF, G)
   }
-  F
+  FF
 }
 fc_learn <- function(m, X, y, x0) {
   s <- apply(X, 2, sd) > 1e-12
@@ -89,7 +89,7 @@ fc_learn <- function(m, X, y, x0) {
     },
     rf = stats::predict(
       ranger::ranger(x = as.data.frame(Z), y = w, num.trees = 300, min.node.size = 3,
-        num.threads = 1, seed = 123),
+        num.threads = 1, seed = the$seed),
       as.data.frame(z0), num.threads = 1)$predictions,
     gbm = {
       mn <- max(2, min(10, floor(n * .7 / 4) - 1))
@@ -122,11 +122,11 @@ fc_one <- function(z, h, freq, m, P = NULL, sea = NULL) {
   d <- tryCatch(forecast::ndiffs(z, max.d = 1), error = function(e) 1)
   L <- if (freq == 12) 6 else if (freq == 4) 5 else if (n > 300) 5 else 3
   L <- max(1, min(L, floor(n / 8)))
-  F <- fc_features(z, P, freq, d, L)
+  FF <- fc_features(z, P, freq, d, L)
   vapply(seq_len(h),
     function(j) {
       y <- lagv(z, -j) - if (d) z else 0
-      X <- F
+      X <- FF
       if (freq > 1 && n > 4 * freq) {
         sn <- (sea + j - 1) %% freq + 1
         S <- vapply(2:freq, function(q) as.numeric(sn == q), numeric(n))
@@ -162,14 +162,14 @@ fc_run <- function(z, h, freq, methods, tests, P = NULL, sea = NULL, minn = 0, t
     if (!is.null(tick)) tick(m)
   }
   ok <- setdiff(methods, names(bad))
-  F <- vapply(ok,
+  FF <- vapply(ok,
     function(m) tryCatch(suppressWarnings(fc_one(z, h, freq, m, P, sea)),
       error = function(e) rep(NA_real_, h)),
     numeric(h))
-  F <- matrix(F, h, dimnames = list(NULL, ok))
-  g <- colSums(!is.finite(F)) == 0
+  FF <- matrix(FF, h, dimnames = list(NULL, ok))
+  g <- colSums(!is.finite(FF)) == 0
   ok <- ok[g]
-  list(E = E[, , ok, drop = FALSE], F = F[, g, drop = FALSE], cuts = cuts, bad = bad)
+  list(E = E[, , ok, drop = FALSE], FF = FF[, g, drop = FALSE], cuts = cuts, bad = bad)
 }
 rmse_all <- function(E) apply(E, 3, function(e) sqrt(mean(e^2)))
 # Diebold-Mariano test with the small-sample correction of Harvey, Leybourne and Newbold (1997)
@@ -193,13 +193,16 @@ dm_test <- function(e1, e2, h) {
 #' @param tests Number of past periods used to test the forecasts.
 #' @param average Add the average of all methods?
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_forecast <- function(x, y, horizon = 4, predictors = character(),
   methods = c("naive", "snaive", "drift", "ets", "arima", "theta", "linear", "lasso", "rf", "gbm",
     "svm", "nnet"),
-  tests = 16, average = TRUE, skip_extrapolated = TRUE) {
+  tests = 16, average = TRUE, skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   roles(y, predictors)
   if (is.null(x$time)) stop2("Forecasting needs a time column.")
   methods <- match.arg(methods, unname(FCM), several.ok = TRUE)
@@ -240,13 +243,13 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
     session = tk)
   r <- fc_run(z, h, freq, methods, tests, P, sea, 0, tick)
   E <- r$E
-  F <- r$F
-  ms <- colnames(F)
+  FF <- r$FF
+  ms <- colnames(FF)
   if (average && length(setdiff(ms, c("naive", "snaive"))) >= 2) {
     k <- setdiff(ms, c("naive", "snaive"))
     A <- apply(E[, , k, drop = FALSE], 1:2, mean)
     E <- array(c(E, A), c(dim(E)[1:2], length(ms) + 1), list(NULL, NULL, c(ms, "avg")))
-    F <- cbind(F, avg = rowMeans(F[, k, drop = FALSE]))
+    FF <- cbind(FF, avg = rowMeans(FF[, k, drop = FALSE]))
     ms <- c(ms, "avg")
   }
   nt <- length(r$cuts)
@@ -273,8 +276,8 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
   eb <- matrix(E[, , best], nt)
   se <- cummax(sqrt(colMeans(eb^2)))
   q <- stats::qt(.975, max(nt - 1, 3)) * sqrt(1 + 1 / nt)
-  lo <- F[, best] - q * se
-  hi <- F[, best] + q * se
+  lo <- FF[, best] - q * se
+  hi <- FF[, best] + q * se
   li <- max(ix) + seq_len(h)
   lb <- if (x$dated) period_label(li, x$freq) else paste0("+", seq_len(h))
   tn <- if (x$dated) li / x$freq else li
@@ -284,15 +287,15 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
     num(100 * (R[o] / R[[base]] - 1), 1), "%")
   acc[["Compared with naive"]][ms[o] == base] <- "benchmark"
   acc[["Difference p-value"]] <- ifelse(is.na(dm[o, 2]), "", pnum(dm[o, 2]))
-  FT <- data.frame(Period = lb, `Best method` = sig(F[, best]), `Lower 95%` = sig(lo),
+  FT <- data.frame(Period = lb, `Best method` = sig(FF[, best]), `Lower 95%` = sig(lo),
     `Upper 95%` = sig(hi), check.names = FALSE)
   FA <- if (h <= 6) {
-    M <- matrix(sig(t(F[, ms[o], drop = FALSE])), length(ms))
+    M <- matrix(sig(t(FF[, ms[o], drop = FALSE])), length(ms))
     colnames(M) <- lb
     data.frame(Method = lab(ms[o]), M, check.names = FALSE)
   } else {
     k5 <- utils::head(ms[o], 5)
-    data.frame(Period = lb, matrix(sig(F[, k5]), h, dimnames = list(NULL, lab(k5))),
+    data.frame(Period = lb, matrix(sig(FF[, k5]), h, dimnames = list(NULL, lab(k5))),
       check.names = FALSE)
   }
   gain <- 1 - R[[best]] / R[[base]]
@@ -300,7 +303,7 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
   sh <- max(1, nn - max(40, 5 * h, 6 * freq) + 1):nn
   tt <- time_num(x)[match(f$lab, labels_of(x))][(cut + 1):n]
   H <- data.frame(t = tt[sh], y = z[sh], s = "Observed")
-  C <- data.frame(t = c(tt[nn], tn), y = c(z[nn], F[, best]), s = "Forecast", lo = c(z[nn], lo),
+  C <- data.frame(t = c(tt[nn], tn), y = c(z[nn], FF[, best]), s = "Forecast", lo = c(z[nn], lo),
     hi = c(z[nn], hi))
   ax <- if (x$dated) ggplot2::scale_x_continuous(breaks = function(l) unique(round(pretty(l, 7)))) else
     ggplot2::scale_x_continuous()
@@ -314,7 +317,7 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
       caption = paste0(lab(best), ". Shaded: 95% interval, from errors on past dates"))
   top <- utils::head(ms[o], 5)
   G <- do.call(rbind,
-    lapply(top, function(m) data.frame(t = c(tt[nn], tn), y = c(z[nn], F[, m]), s = lab(m))))
+    lapply(top, function(m) data.frame(t = c(tt[nn], tn), y = c(z[nn], FF[, m]), s = lab(m))))
   G$s <- factor(G$s, lab(top))
   H2 <- H[utils::tail(seq_len(nrow(H)), max(15, 3 * h)),]
   g2 <- ggplot2::ggplot(G, ggplot2::aes(.data$t, .data$y, colour = .data$s)) +
@@ -326,7 +329,7 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
   g3 <- bar_plot(lab(ms), R, "Typical error on past dates (RMSE)", lab(base)) +
     ggplot2::labs(caption = "Shorter is better. Blue: the naive benchmark")
   P1 <- list("Forecast" = g1, "Forecasts by method" = g2, "Accuracy of the methods" = g3)
-  T <- list(
+  TT <- list(
     "Forecast" = tbl(FT,
       paste0("Method: ", lab(best), ". Intervals come from the errors made on ", nt,
         " past dates, so they include model error, but not breaks that have never happened before.")),
@@ -345,7 +348,7 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
     ok <- complete.cases(X, yy)
     D <- as.data.frame(X[ok,])
     im <- ranger::ranger(x = D, y = yy[ok], num.trees = 500, importance = "permutation",
-      num.threads = 1, seed = 123)$variable.importance
+      num.threads = 1, seed = the$seed)$variable.importance
     im <- pmax(im, 0)
     if (sum(im) > 0) {
       im <- sort(100 * im / sum(im), decreasing = TRUE)
@@ -362,7 +365,7 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
           if (sgn) ", and the difference is significant at 5%, allowing for the number of methods tried." else
             ". Allowing for the number of methods tried, this is not significant at 5%.") else
           ". No other method beats repeating the last value."),
-      paste0("Forecast for ", lb[h], ": ", sig(F[h, best]), " (95% interval ", sig(lo[h]), " to ",
+      paste0("Forecast for ", lb[h], ": ", sig(FF[h, best]), " (95% interval ", sig(lo[h]), " to ",
         sig(hi[h]), ")."),
       if (!is.null(chk)) paste0("Check on unseen dates: ", lab(chk$w), ", chosen on the first ",
         half, " test dates, had an error ",
@@ -380,9 +383,9 @@ cm_forecast <- function(x, y, horizon = 4, predictors = character(),
       if (h > nn / 5) "You are forecasting far ahead for a series this short. The later values are very uncertain.",
       if (cut) "Only the last 1,500 observations were used, to save time.",
       if (length(predictors)) "Predictors improve a forecast only if their past values carry information. This is not evidence of cause and effect."),
-    T, P1, NULL, c(Observations = nn, `Test dates` = nt), y, f$sample,
+    TT, P1, NULL, c(Observations = nn, `Test dates` = nt), y, f$sample,
     verdict = if (best != base && sgn) "good" else "warn",
-    raw = list(F = F, E = E, best = best, lo = lo, hi = hi, rmse = R, dm = dm, check = chk))
+    raw = list(FF = FF, E = E, best = best, lo = lo, hi = hi, rmse = R, dm = dm, check = chk))
 }
 fc_panel <- function(x, y, h, predictors, methods, tests, average, skip, lab, freq) {
   us <- units_of(x)
@@ -413,14 +416,14 @@ fc_panel <- function(x, y, h, predictors, methods, tests, average, skip, lab, fr
       R[[u]] <- r
   }
   if (length(R) < 1) stop2(bad[[1]])
-  ms <- Reduce(intersect, lapply(R, function(r) colnames(r$F)))
+  ms <- Reduce(intersect, lapply(R, function(r) colnames(r$FF)))
   if (average && length(setdiff(ms, c("naive", "snaive"))) >= 2) {
     k <- setdiff(ms, c("naive", "snaive"))
     R <- lapply(R, function(r) {
       E <- r$E[, , ms, drop = FALSE]
       A <- apply(E[, , k, drop = FALSE], 1:2, mean)
       r$E <- array(c(E, A), c(dim(E)[1:2], length(ms) + 1), list(NULL, NULL, c(ms, "avg")))
-      r$F <- cbind(r$F[, ms, drop = FALSE], avg = rowMeans(r$F[, k, drop = FALSE]))
+      r$FF <- cbind(r$FF[, ms, drop = FALSE], avg = rowMeans(r$FF[, k, drop = FALSE]))
       r
     })
     ms <- c(ms, "avg")
@@ -442,8 +445,8 @@ fc_panel <- function(x, y, h, predictors, methods, tests, average, skip, lab, fr
       q <- stats::qt(.975, max(nt - 1, 3)) * sqrt(1 + 1 / nt)
       li <- max(r$ix) + seq_len(h)
       data.frame(u = u, l = if (x$dated) period_label(li, x$freq) else paste0("+", seq_len(h)),
-        t = if (x$dated) li / x$freq else li, f = r$F[, best], lo = r$F[, best] - q * se,
-        hi = r$F[, best] + q * se)
+        t = if (x$dated) li / x$freq else li, f = r$FF[, best], lo = r$FF[, best] - q * se,
+        hi = r$FF[, best] + q * se)
     }))
   sh <- names(R)[seq_len(min(12, length(R)))]
   H <- do.call(rbind,
@@ -539,7 +542,7 @@ ml_preds <- function(m, X, y, N, cls, at = NULL, lam = NULL) {
   } else if (m == "rf") for (i in seq_along(at)) {
     f <- ranger::ranger(x = as.data.frame(X), y = if (cls) factor(w, 0:1) else w, num.trees = 400,
       mtry = min(p, g[at[i]]), min.node.size = if (cls) 5 else 5, probability = cls,
-      num.threads = 1, seed = 123)
+      num.threads = 1, seed = the$seed)
     q <- stats::predict(f, as.data.frame(N), num.threads = 1)$predictions
     out[, i] <- if (cls) q[, "1"] else q
   } else if (m == "gbm") {
@@ -600,13 +603,16 @@ ml_setting <- function(m, i, p, n, lam) {
 #' @param test_share Share of the data kept for the final test.
 #' @param folds Number of folds in cross-validation.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_ml <- function(x, y, xvars, categories = character(),
   methods = c("ridge", "lasso", "enet", "tree", "rf", "gbm", "svm", "knn", "nnet"),
   split = c("auto", "random", "time", "group"), group = "", test_share = .25, folds = 5,
-  skip_extrapolated = TRUE) {
+  skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   split <- match.arg(split)
   methods <- match.arg(methods, unname(MLM), several.ok = TRUE)
   need_ml(methods)
@@ -689,23 +695,23 @@ cm_ml <- function(x, y, xvars, categories = character(),
   yb <- Ya[te]
   na <- nrow(A)
   p <- ncol(A)
-  F <- as.integer(folds)
+  FF <- as.integer(folds)
   fo <- if (split == "time") {
     r <- match(tm[!te], sort(unique(tm[!te])))
-    cut(r / max(r), c(0, seq(.4, 1, length.out = F + 1)), labels = FALSE) - 1L
+    cut(r / max(r), c(0, seq(.4, 1, length.out = FF + 1)), labels = FALSE) - 1L
   } else if (split == "group") {
     gg <- g[!te]
     u <- unique(gg)
-    F <- min(F, length(u))
-    sample(rep_len(seq_len(F), length(u)))[match(gg, u)]
+    FF <- min(FF, length(u))
+    sample(rep_len(seq_len(FF), length(u)))[match(gg, u)]
   } else if (cls) {
     q <- integer(na)
     for (k in 0:1) {
       i <- which(ya == k)
-      q[i] <- sample(rep_len(seq_len(F), length(i)))
+      q[i] <- sample(rep_len(seq_len(FF), length(i)))
     }
     q
-  } else sample(rep_len(seq_len(F), na))
+  } else sample(rep_len(seq_len(FF), na))
   fit_at <- function(f) if (split == "time") fo < f else fo != f
   mt <- c("base", setdiff(methods, if (p < 2) c("ridge", "lasso", "enet")))
   mt <- unique(mt)
@@ -729,7 +735,7 @@ cm_ml <- function(x, y, xvars, categories = character(),
         L <- 0
         N <- 0
         oof <- NULL
-        for (f in seq_len(F)) {
+        for (f in seq_len(FF)) {
           tr <- fit_at(f)
           va <- fo == f
           if (!any(va) || sum(tr) < 15 || (cls && length(unique(ya[tr])) < 2)) next
@@ -873,7 +879,7 @@ cm_ml <- function(x, y, xvars, categories = character(),
       PD$v <- factor(PD$v, tp)
     }
   }
-  T <- list("Accuracy" = tbl(PT,
+  TT <- list("Accuracy" = tbl(PT,
     paste0(
       if (split == "random") "Rows were kept aside at random. " else if (split == "time") "The latest periods were kept aside, and tuning used only earlier periods to predict later ones. " else
         "Whole groups were kept aside, so no group appears in both parts. ",
@@ -883,7 +889,7 @@ cm_ml <- function(x, y, xvars, categories = character(),
         num(100 * mj, 1), "% of the final check rows.") else
         "R-squared here is out of sample: 0 means no better than the training average, and it can be negative.")))
   ipos <- pmax(im, 0)
-  if (sum(ipos) > 0) T[["Which predictors matter"]] <- tbl(
+  if (sum(ipos) > 0) TT[["Which predictors matter"]] <- tbl(
     data.frame(Predictor = names(im), Importance = paste0(num(100 * ipos / sum(ipos), 1), "%"),
       check.names = FALSE),
     paste0(lab(best),
@@ -894,7 +900,7 @@ cm_ml <- function(x, y, xvars, categories = character(),
     b <- as.matrix(stats::coef(f))[-1, Rk$lasso$i]
     q <- order(-abs(b))
     q <- q[abs(b[q]) > 0]
-    if (length(q)) T[["Lasso selection"]] <- tbl(
+    if (length(q)) TT[["Lasso selection"]] <- tbl(
       data.frame(Variable = colnames(A)[q], `Effect of one standard deviation` = num(b[q], 4),
         check.names = FALSE),
       paste0(length(q), " of ", p, " variables are kept", if (cls) " (logit scale)",
@@ -904,7 +910,7 @@ cm_ml <- function(x, y, xvars, categories = character(),
     q <- Rk[[best]]$nw
     w <- utils::head(seq_along(new), 50)
     id <- if (pan) paste(x$ent[new], labels_of(x)[new]) else labels_of(x)[new]
-    T[["Predictions where the outcome is missing"]] <- tbl(
+    TT[["Predictions where the outcome is missing"]] <- tbl(
       data.frame(Row = id[w], Prediction = if (cls) num(q[w]) else sig(q[w])),
       paste0(length(new), " rows have predictors but no ", y,
         if (length(new) > 50) "; the first 50 are shown", ". Method: ", lab(best), "."))
@@ -972,7 +978,7 @@ cm_ml <- function(x, y, xvars, categories = character(),
       if (split == "random" && !is.null(x$time)) "The data have a time order, but rows were kept aside at random. Accuracy can look too good. Splitting by time is safer.",
       if (pan && split == "random") "The same units can appear in both parts, so accuracy can look too good.",
       "Prediction is not cause and effect. Importance shows what helps to predict, not what would happen if you changed it."),
-    T, PL, NULL, c(Observations = n, `Final check rows` = length(yb)), y,
+    TT, PL, NULL, c(Observations = n, `Final check rows` = length(yb)), y,
     if (!is.null(x$time)) period_labels(x)[c(1, n_periods(x))],
     verdict = if (better && best != "base") "good" else "warn",
     raw = list(cv = cv, test = TE, train = TR, best = best, pred = lapply(Rk, `[[`, "te"),

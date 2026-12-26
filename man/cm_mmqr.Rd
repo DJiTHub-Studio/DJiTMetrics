@@ -11,7 +11,8 @@ cm_mmqr(
   taus = c(0.1, 0.25, 0.5, 0.75, 0.9),
   runs = 300,
   time_effects = FALSE,
-  skip_extrapolated = TRUE
+  skip_extrapolated = TRUE,
+  seed = 123
 )
 }
 \arguments{
@@ -28,6 +29,9 @@ cm_mmqr(
 \item{time_effects}{Include period effects?}
 
 \item{skip_extrapolated}{Leave out extrapolated values? Interpolated values are always kept.}
+
+\item{seed}{Start value for random numbers, so that results can be repeated. \code{NULL}
+uses the current state of R's random number generator.}
 }
 \value{
 A \code{cm_result} object: a list with the tables, a plot, plain-language text,

@@ -4,7 +4,7 @@
 \alias{cm_wavelet}
 \title{Wavelet coherence between two series}
 \usage{
-cm_wavelet(x, y, xvar, simulations = 100, skip_extrapolated = TRUE)
+cm_wavelet(x, y, xvar, simulations = 100, skip_extrapolated = TRUE, seed = 123)
 }
 \arguments{
 \item{x}{A \code{cm_data} object, made by \code{\link{cm_import}} or \code{\link{cm_example}}.}
@@ -16,6 +16,9 @@ cm_wavelet(x, y, xvar, simulations = 100, skip_extrapolated = TRUE)
 \item{simulations}{Number of simulations for the significance test.}
 
 \item{skip_extrapolated}{Leave out extrapolated values? Interpolated values are always kept.}
+
+\item{seed}{Start value for random numbers, so that results can be repeated. \code{NULL}
+uses the current state of R's random number generator.}
 }
 \value{
 A \code{cm_result} object: a list with the tables, a plot, plain-language text,

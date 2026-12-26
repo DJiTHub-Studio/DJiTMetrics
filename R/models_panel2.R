@@ -56,16 +56,16 @@ PED_V <- list(
   gt = rbind(c(0.787, .649, .6, .567, .559, .544, .53), c(0.667, .618, .585, .56, .553, .542, .525),
     c(0.569, .555, .548, .543, .538, .53, .518)))
 pedroni <- function(Y, X, det, K, lags) {
-  T <- nrow(Y)
+  TT <- nrow(Y)
   N <- ncol(Y)
   m <- length(X)
   S <- matrix(0, N, 9)
   for (i in 1:N) {
     Z <- do.call(cbind, lapply(X, function(z) z[, i]))
-    D <- if (det == 1) Z else if (det == 2) cbind(1, Z) else cbind(1, seq_len(T), Z)
+    D <- if (det == 1) Z else if (det == 2) cbind(1, Z) else cbind(1, seq_len(TT), Z)
     e <- ols_e(D, Y[, i])
     L <- lrv(ols_e(diff(Z), diff(Y[, i])), K)
-    e1 <- e[-T]
+    e1 <- e[-TT]
     de <- diff(e)
     mu <- e[-1] - e1 * sum(e1 * e[-1]) / sum(e1^2)
     s2 <- mean(mu^2)
@@ -73,7 +73,7 @@ pedroni <- function(Y, X, det, K, lags) {
     la <- (w2 - s2) / 2
     # augmented version: lagged changes are removed first
     if (lags > 0) {
-      r <- (lags + 1):(T - 1)
+      r <- (lags + 1):(TT - 1)
       W <- vapply(1:lags, function(j) de[r - j], numeric(length(r)))
       q <- qr(as.matrix(W))
       a1 <- qr.resid(q, e1[r])
@@ -84,14 +84,14 @@ pedroni <- function(Y, X, det, K, lags) {
     }
     u <- ad - a1 * sum(a1 * ad) / sum(a1^2)
     su <- mean(u^2)
-    S[i,] <- c(L, sum(e1^2), sum(e1 * de) - (T - 1) * la, w2, sum(a1^2), sum(a1 * ad), su, s2, la)
+    S[i,] <- c(L, sum(e1^2), sum(e1 * de) - (TT - 1) * la, w2, sum(a1^2), sum(a1 * ad), su, s2, la)
   }
   L <- S[, 1]
   A <- sum(S[, 2] / L)
   B <- sum(S[, 3] / L)
-  st <- c(v = T^2 * N^1.5 / A, rho = T * sqrt(N) * B / A, pp = B / sqrt(mean(S[, 4] / L) * A),
+  st <- c(v = TT^2 * N^1.5 / A, rho = TT * sqrt(N) * B / A, pp = B / sqrt(mean(S[, 4] / L) * A),
     adf = sum(S[, 6] / L) / sqrt(mean(S[, 7] / L) * sum(S[, 5] / L)),
-    grho = T / sqrt(N) * sum(S[, 3] / S[, 2]), gpp = sum(S[, 3] / sqrt(S[, 4] * S[, 2])) / sqrt(N),
+    grho = TT / sqrt(N) * sum(S[, 3] / S[, 2]), gpp = sum(S[, 3] / sqrt(S[, 4] * S[, 2])) / sqrt(N),
     gadf = sum(S[, 6] / sqrt(S[, 7] * S[, 5])) / sqrt(N))
   k <- c("v", "rho", "t", "t", "grho", "gt", "gt")
   mu <- vapply(k, function(z) PED_M[[z]][det, m], 1)
@@ -102,14 +102,14 @@ pedroni <- function(Y, X, det, K, lags) {
     stat = unname(z), p = unname(c(stats::pnorm(-z[1]), stats::pnorm(z[-1]))))
 }
 kao <- function(Y, X, K, lags) {
-  T <- nrow(Y)
+  TT <- nrow(Y)
   N <- ncol(Y)
   dm <- function(M) sweep(M, 2, colMeans(M))
   y <- as.vector(dm(Y))
-  Z <- vapply(X, function(M) as.vector(dm(M)), numeric(T * N))
-  E <- matrix(ols_e(Z, y), T)
+  Z <- vapply(X, function(M) as.vector(dm(M)), numeric(TT * N))
+  E <- matrix(ols_e(Z, y), TT)
   W <- lapply(1:N,
-    function(i) cbind(diff(Y[, i]), vapply(X, function(M) diff(M[, i]), numeric(T - 1))))
+    function(i) cbind(diff(Y[, i]), vapply(X, function(M) diff(M[, i]), numeric(TT - 1))))
   mw <- colMeans(do.call(rbind, W))
   W <- lapply(W, function(w) sweep(w, 2, mw))
   Sg <- Reduce(`+`, lapply(W, function(w) crossprod(w) / nrow(w))) / N
@@ -122,7 +122,7 @@ kao <- function(Y, X, K, lags) {
     lapply(1:N, function(i) {
       e <- E[, i]
       d <- c(NA, diff(e))
-      cbind(e, lagv(e), if (lags) vapply(1:lags, function(j) lagv(d, j), numeric(T)))
+      cbind(e, lagv(e), if (lags) vapply(1:lags, function(j) lagv(d, j), numeric(TT)))
     }))
   R <- R[complete.cases(R), , drop = FALSE]
   m <- lm.fit(R[, -1, drop = FALSE], R[, 1])
@@ -159,28 +159,28 @@ WES_V <- list(
     c(19.7090, 31.2637, 42.9975, 57.4844, 69.4374, 81.0384),
     c(37.5948, 45.6890, 57.9985, 74.1258, 81.3934, 91.2392)))
 wes_design <- function(y, Z, det, p, q) {
-  T <- length(y)
+  TT <- length(y)
   dy <- c(NA, diff(y))
-  W <- if (det > 1) cbind(rep(1, T), if (det == 3) seq_len(T))
+  W <- if (det > 1) cbind(rep(1, TT), if (det == 3) seq_len(TT))
   W <- cbind(W, apply(Z, 2, lagv))
-  if (p) W <- cbind(W, vapply(1:p, function(j) lagv(dy, j), numeric(T)))
+  if (p) W <- cbind(W, vapply(1:p, function(j) lagv(dy, j), numeric(TT)))
   nd <- ncol(W)
   for (v in seq_len(ncol(Z))) {
     dx <- c(NA, diff(Z[, v]))
-    W <- cbind(W, vapply(-q:p, function(j) lagv(dx, j), numeric(T)))
+    W <- cbind(W, vapply(-q:p, function(j) lagv(dx, j), numeric(TT)))
   }
   list(dy = dy, ly = lagv(y), W = W, nd = nd)
 }
 wes_stats <- function(Y, X, det, p, q, K) {
   N <- ncol(Y)
-  T <- nrow(Y)
+  TT <- nrow(Y)
   a <- se <- a1 <- numeric(N)
   top <- bot <- s2 <- 0
   kp <- (det > 1) + (det > 2) + length(X) + p + length(X) * (p + q + 1)
-  Tn <- T - p - q - 1 - kp - 1
+  Tn <- TT - p - q - 1 - kp - 1
   if (Tn < 3) return(NULL)
   for (i in 1:N) {
-    Z <- vapply(X, function(z) z[, i], numeric(T))
+    Z <- vapply(X, function(z) z[, i], numeric(TT))
     d <- wes_design(Y[, i], Z, det, p, q)
     ok <- complete.cases(d$dy, d$ly, d$W)
     M <- cbind(d$ly, d$W)
@@ -207,25 +207,25 @@ wes_stats <- function(Y, X, det, p, q, K) {
 }
 wes_boot <- function(Y, X, det, p, q, K, B) {
   fixed_seed()
-  T <- nrow(Y)
+  TT <- nrow(Y)
   N <- ncol(Y)
   k <- length(X)
   # model under no cointegration; rows (periods) are drawn for all units together, which keeps the links between units
-  F <- lapply(1:N, function(i) {
-    Z <- vapply(X, function(z) z[, i], numeric(T))
+  FF <- lapply(1:N, function(i) {
+    Z <- vapply(X, function(z) z[, i], numeric(TT))
     dy <- c(NA, diff(Y[, i]))
-    W <- if (det > 1) cbind(rep(1, T), if (det == 3) seq_len(T))
-    if (p) W <- cbind(W, vapply(1:p, function(j) lagv(dy, j), numeric(T)))
+    W <- if (det > 1) cbind(rep(1, TT), if (det == 3) seq_len(TT))
+    if (p) W <- cbind(W, vapply(1:p, function(j) lagv(dy, j), numeric(TT)))
     nd <- (det > 1) + (det > 2)
     for (v in 1:k) {
       dx <- c(NA, diff(Z[, v]))
-      W <- cbind(W, vapply(-q:p, function(j) lagv(dx, j), numeric(T)))
+      W <- cbind(W, vapply(-q:p, function(j) lagv(dx, j), numeric(TT)))
     }
     ok <- complete.cases(dy, W)
     f <- lm.fit(W[ok, , drop = FALSE], dy[ok])
     b <- f$coefficients
     b[is.na(b)] <- 0
-    e <- rep(NA, T)
+    e <- rep(NA, TT)
     e[ok] <- f$residuals - mean(f$residuals)
     list(phi = if (p) b[nd + 1:p], g = matrix(b[-seq_len(nd + p)], q + p + 1), e = e)
   })
@@ -233,24 +233,24 @@ wes_boot <- function(Y, X, det, p, q, K, B) {
     d <- diff(M)
     sweep(d, 2, colMeans(d))
   })
-  E <- vapply(F, `[[`, numeric(T), "e")
+  E <- vapply(FF, `[[`, numeric(TT), "e")
   rows <- which(complete.cases(E))
-  n <- T + 30
+  n <- TT + 30
   out <- matrix(NA, B, 4)
   for (b in 1:B) {
     r <- sample(rows, n + q + p, TRUE)
-    Yb <- matrix(0, T, N)
-    Xb <- lapply(1:k, function(v) matrix(0, T, N))
+    Yb <- matrix(0, TT, N)
+    Xb <- lapply(1:k, function(v) matrix(0, TT, N))
     for (i in 1:N) {
       V <- vapply(1:k, function(v) dX[[v]][r - 1, i], numeric(length(r)))
       u <- E[r, i]
       for (v in 1:k) for (j in -q:p) {
         z <- lagv(V[, v], j)
         z[is.na(z)] <- 0
-        u <- u + F[[i]]$g[j + q + 1, v] * z
+        u <- u + FF[[i]]$g[j + q + 1, v] * z
       }
-      if (p) u <- as.numeric(stats::filter(u, F[[i]]$phi, "recursive"))
-      s <- (length(r) - q - T + 1):(length(r) - q)
+      if (p) u <- as.numeric(stats::filter(u, FF[[i]]$phi, "recursive"))
+      s <- (length(r) - q - TT + 1):(length(r) - q)
       Yb[, i] <- cumsum(u[s])
       for (v in 1:k) Xb[[v]][, i] <- cumsum(V[s, v])
     }
@@ -263,9 +263,9 @@ wes_boot <- function(Y, X, det, p, q, K, B) {
 # the statistics come from the Westerlund package; wes_stats() repeats them quickly inside the bootstrap
 wes_original <- function(Y, X, det, p, q, K) {
   if (is.null(wes_stats(Y, X, det, p, q, K))) return(NULL)
-  T <- nrow(Y)
+  TT <- nrow(Y)
   N <- ncol(Y)
-  d <- data.frame(id = rep(seq_len(N), each = T), t = rep(seq_len(T), N), y = as.vector(Y))
+  d <- data.frame(id = rep(seq_len(N), each = TT), t = rep(seq_len(TT), N), y = as.vector(Y))
   xn <- paste0("x", seq_along(X))
   for (j in seq_along(X)) d[[xn[j]]] <- as.vector(X[[j]])
   r <- hush(Westerlund::westerlund_test(d, "y", xn, "id", "t", constant = det > 1, trend = det > 2,
@@ -286,11 +286,15 @@ wes_original <- function(Y, X, det, p, q, K) {
 #' @param demean Remove period averages first?
 #' @param runs Bootstrap runs for Westerlund p-values that allow for links between units (0 = none).
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_panel_coint <- function(x, y, xvars, tests = c("Pedroni", "Kao", "Westerlund"),
-  deterministic = 2, lags = 1, leads = 0, demean = FALSE, runs = 200, skip_extrapolated = TRUE) {
+  deterministic = 2, lags = 1, leads = 0, demean = FALSE, runs = 200, skip_extrapolated = TRUE,
+  seed = 123) {
+  use_seed(seed)
   need_panel(x)
   roles(y, xvars)
   if (!length(xvars)) stop2("Choose at least one explanatory variable.")
@@ -319,9 +323,9 @@ cm_panel_coint <- function(x, y, xvars, tests = c("Pedroni", "Kao", "Westerlund"
     L <- lapply(L, function(M) M[, full, drop = FALSE])
     note <- paste0("Used the ", sum(full), " units with complete data.")
   }
-  T <- nrow(L[[1]])
+  TT <- nrow(L[[1]])
   N <- ncol(L[[1]])
-  if (T < 15) stop2("These tests need at least 15 periods. You have ", T, ".")
+  if (TT < 15) stop2("These tests need at least 15 periods. You have ", TT, ".")
   if (N < 2) stop2("At least two units are needed.")
   for (j in seq_along(L)) {
     fl <- apply(L[[j]], 2, function(z) diff(range(z))) == 0
@@ -332,9 +336,9 @@ cm_panel_coint <- function(x, y, xvars, tests = c("Pedroni", "Kao", "Westerlund"
   if (demean) L <- lapply(L, function(M) M - rowMeans(M))
   Y <- L[[1]]
   X <- L[-1]
-  K <- floor(4 * (T / 100)^(2 / 9))
+  K <- floor(4 * (TT / 100)^(2 / 9))
   tab <- list()
-  if (T - lags * 2 - leads < 10) stop2("Too many lags for this number of periods.")
+  if (TT - lags * 2 - leads < 10) stop2("Too many lags for this number of periods.")
   if ("Pedroni" %in% tests) tab$Pedroni <- pedroni(Y, X, det, K, lags)
   if ("Kao" %in% tests) tab$Kao <- kao(Y, X, K, lags)
   wb <- NULL
@@ -363,9 +367,9 @@ cm_panel_coint <- function(x, y, xvars, tests = c("Pedroni", "Kao", "Westerlund"
     }
   }
   U <- vapply(seq_len(N),
-    function(i) ols_e(cbind(1, vapply(X, function(M) M[, i], numeric(T))), Y[, i]), numeric(T))
+    function(i) ols_e(cbind(1, vapply(X, function(M) M[, i], numeric(TT))), Y[, i]), numeric(TT))
   C <- cor(diff(U))
-  cd <- sqrt(2 * T / (N * (N - 1))) * sum(C[upper.tri(C)])
+  cd <- sqrt(2 * TT / (N * (N - 1))) * sum(C[upper.tri(C)])
   cdp <- 2 * stats::pnorm(-abs(cd))
   R <- do.call(rbind,
     lapply(names(tab),
@@ -394,14 +398,14 @@ cm_panel_coint <- function(x, y, xvars, tests = c("Pedroni", "Kao", "Westerlund"
           ", but not by ", paste(no, collapse = " and "), "."),
       if ("Pedroni" %in% tests) paste0(sum(tab$Pedroni$p < .05),
         " of 7 Pedroni statistics reject no cointegration at 5%."),
-      paste0("Variables: ", paste(c(y, xvars), collapse = ", "), "; ", N, " units and ", T,
+      paste0("Variables: ", paste(c(y, xvars), collapse = ", "), "; ", N, " units and ", TT,
         " periods.")),
     c(p$warn, note,
       if (cdp < .05 && !demean) paste0("Units affect each other (CD = ", num(cd, 2),
         "). Pedroni and Kao assume they do not, and can then find cointegration that does not exist. ",
         if (!is.null(wb)) "Rely on the bootstrap p-values of Westerlund." else
           "Use Westerlund with bootstrap p-values, or tick the option that removes common movements."),
-      if (T <= 60 && "Pedroni" %in% tests) "With 60 or fewer periods, Pedroni's PP statistics reject too often (about 20% of the time instead of 5% in simulations). Rely more on the ADF versions.",
+      if (TT <= 60 && "Pedroni" %in% tests) "With 60 or fewer periods, Pedroni's PP statistics reject too often (about 20% of the time instead of 5% in simulations). Rely more on the ADF versions.",
       if (N < 5) "With fewer than five units, consider a separate cointegration test for each.",
       "Check first that all variables are I(1). These tests assume it."),
     list("Panel cointegration tests" = tbl(T1,
@@ -449,26 +453,26 @@ wold <- function(B, H) {
   Ph
 }
 pvar_data <- function(x, D, p, L, times) {
-  T <- n_periods(x)
+  TT <- n_periods(x)
   us <- units_of(x)
   k <- ncol(D)
   out <- lapply(seq_along(us), function(i) {
-    A <- D[(i - 1) * T + 1:T, , drop = FALSE]
+    A <- D[(i - 1) * TT + 1:TT, , drop = FALSE]
     if (times) A <- A
     lg <- do.call(cbind, lapply(1:p, function(j) apply(A, 2, lagv, j)))
     M <- cbind(A, lg)
     ok <- complete.cases(M)
     Z <- do.call(cbind, lapply(1:L, function(j) apply(A, 2, lagv, j)))
-    F <- matrix(NA, T, ncol(M))
+    FF <- matrix(NA, TT, ncol(M))
     idx <- which(ok)
     for (h in seq_along(idx)) {
       r <- idx[-seq_len(h)]
       n <- length(r)
-      if (n) F[idx[h],] <- sqrt(n / (n + 1)) * (M[idx[h],] - colMeans(M[r, , drop = FALSE]))
+      if (n) FF[idx[h],] <- sqrt(n / (n + 1)) * (M[idx[h],] - colMeans(M[r, , drop = FALSE]))
     }
-    q <- complete.cases(F, Z)
+    q <- complete.cases(FF, Z)
     if (!any(q)) return(NULL)
-    list(Y = F[q, 1:k, drop = FALSE], X = F[q, -(1:k), drop = FALSE], Z = Z[q, , drop = FALSE],
+    list(Y = FF[q, 1:k, drop = FALSE], X = FF[q, -(1:k), drop = FALSE], Z = Z[q, , drop = FALSE],
       u = rep(i, sum(q)), t = which(q))
   })
   out <- Filter(Negate(is.null), out)
@@ -521,11 +525,14 @@ pvar_gmm <- function(d, two = NULL) {
 #' @param horizon Number of periods ahead.
 #' @param runs Number of bootstrap repetitions.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_pvar <- function(x, vars, lags = 1, instrument_lags = 1, time_effects = TRUE, horizon = 10,
-  runs = 300, skip_extrapolated = TRUE) {
+  runs = 300, skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   need_panel(x)
   if (length(vars) < 2) stop2("Choose at least two variables.")
   if (length(vars) > 6) stop2("Please use at most six variables.")
@@ -540,9 +547,9 @@ cm_pvar <- function(x, vars, lags = 1, instrument_lags = 1, time_effects = TRUE,
   if (time_effects) D <- apply(D, 2,
     function(z) z - stats::ave(z, x$idx, FUN = function(q) mean(q, na.rm = TRUE)))
   sel <- NULL
-  T <- n_periods(x)
+  TT <- n_periods(x)
   if (lags == 0) {
-    mx <- min(3L, floor((max(p0$T) - 3) / 2))
+    mx <- min(3L, floor((max(p0$TT) - 3) / 2))
     if (mx < 1) stop2("The panel is too short to choose the lag length. Set one lag.")
     L <- mx + 1L
     keep <- pvar_data(x, D, mx, L, FALSE)
@@ -707,11 +714,14 @@ mmqr_fit <- function(y, X, g, taus) {
 #' @param runs Number of bootstrap repetitions.
 #' @param time_effects Include period effects?
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_mmqr <- function(x, y, xvars, taus = c(.1, .25, .5, .75, .9), runs = 300, time_effects = FALSE,
-  skip_extrapolated = TRUE) {
+  skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   roles(y, xvars)
   if (!length(xvars)) stop2("Choose at least one explanatory variable.")
   taus <- sort(unique(taus))

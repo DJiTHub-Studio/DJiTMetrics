@@ -30,15 +30,17 @@ need_pkg <- function(pkgs, feature) {
 #' Install optional packages
 #'
 #' Some features use a package that is not installed together with DJiTMetrics.
-#' This function installs the ones you name. In the window, DJiTMetrics always
-#' asks before it installs anything.
-#' @param packages Names of the packages, by default all optional packages that   are not installed yet.
-#' @param ask Ask for confirmation first. In a session that is not interactive,   nothing is installed
-#'   unless \code{ask = FALSE}. # Which optional packages are missing? Nothing is installed
-#'   here. cm_install_packages(character()).
+#' This function installs software: it calls \code{\link[utils]{install.packages}} for the
+#' packages you name, and asks first. No other function installs anything. In the window,
+#' DJiTMetrics always asks before it installs a package.
+#' @param packages Names of the packages, by default all optional packages that are not
+#'   installed yet.
+#' @param ask Ask for confirmation first. In a session that is not interactive, nothing is
+#'   installed unless \code{ask = FALSE}.
 #' @return The names of the packages that are still missing, invisibly.
 #' @examples
-#' if (interactive()) cm_install_packages("did")
+#' # With no names, nothing is installed
+#' cm_install_packages(character())
 #' @export
 cm_install_packages <- function(packages = optional_packages(), ask = TRUE) {
   packages <- packages[!is_installed(packages)]

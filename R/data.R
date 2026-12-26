@@ -8,13 +8,19 @@ FLAG_NAMES <- c("0" = "Observed", "1" = "Interpolated", "2" = "Extrapolated",
   "3" = "Outlier adjusted", "4" = "Converted from lower frequency")
 FREQ_NAMES <- c("1" = "annual", "4" = "quarterly", "12" = "monthly")
 
-# Results are reproducible, but the user's own random numbers are left untouched
-fixed_seed <- function(seed = 123, env = parent.frame()) {
-  old <- if (exists(".Random.seed", globalenv(), inherits = FALSE)) get(".Random.seed", globalenv())
-  back <- function() if (is.null(old)) suppressWarnings(rm(".Random.seed", envir = globalenv())) else
-    assign(".Random.seed", old, globalenv())
-  do.call(on.exit, list(as.call(list(back)), add = TRUE), envir = env)
-  set.seed(seed)
+# Results can be repeated, and the user's own random numbers are left untouched.
+# Each method has an argument seed; NULL means no seed is set.
+the <- new.env(parent = emptyenv())
+the$seed <- 123
+use_seed <- function(seed, env = parent.frame()) {
+  if (!is.null(seed) && (!is.numeric(seed) || length(seed) != 1 || is.na(seed))) stop2(
+    "The seed must be one number, or NULL.")
+  old <- the$seed
+  withr::defer(assign("seed", old, envir = the), envir = env)
+  assign("seed", seed, envir = the)
+}
+fixed_seed <- function(seed = the$seed, env = parent.frame()) {
+  if (!is.null(seed)) withr::local_seed(seed, .local_envir = env)
 }
 stop2 <- function(...) stop(paste0(...), call. = FALSE)
 
@@ -316,39 +322,10 @@ cm_example <- function(which = c("practice", "denmark", "investment", "employmen
       "Loaded the Arellano and Bond (1991) employment panel: 140 UK firms, 1976 to 1984."))
   }
   if (which %in% c("policy", "scholarship")) {
-    if (exists(".Random.seed", globalenv())) {
-      old <- get(".Random.seed", globalenv())
-      on.exit(assign(".Random.seed", old, globalenv()))
-    }
-    set.seed(2026)
-    if (which == "policy") {
-      n <- 40
-      yr <- 2001:2016
-      st <- rep(c(2007, 2010, 2013, Inf), c(10, 8, 6, 16))
-      d <- expand.grid(Year = yr, i = 1:n)
-      a <- stats::rnorm(n, 50, 6)
-      tr <- cumsum(stats::rnorm(length(yr), .6, .5))
-      d$Income <- round(20 + a[d$i] / 5 + .4 * (d$Year - 2001) + stats::rnorm(nrow(d), 0, 1), 2)
-      e <- d$Year - st[d$i]
-      d$Policy <- as.numeric(e >= 0)
-      d$Enrolment <- round(
-        a[d$i] + tr[d$Year - 2000] + .3 * d$Income + ifelse(e >= 0, 1.5 + .5 * pmin(e, 5), 0) +
-          stats::rnorm(nrow(d), 0, 1.1),
-        2)
-      d <- data.frame(State = sprintf("State %02d", d$i),
-        d[c("Year", "Enrolment", "Policy", "Income")])
-      return(add_note(new_cm(d),
-        "Loaded simulated practice data, not real statistics: 40 states, 24 of which start a school policy in 2007, 2010 or 2013. The true effect starts at 1.5 and grows to 4."))
-    }
-    n <- 2400
-    s <- round(pmin(pmax(stats::rnorm(n, 52, 14), 0), 100), 1)
-    f <- round(stats::rnorm(n, 40, 10), 1)
-    a <- as.numeric(s >= 60)
-    g <- as.numeric(stats::runif(n) < ifelse(a == 1, .85, .08))
-    return(add_note(
-      new_cm(data.frame(Entrance_score = s, Received_scholarship = g, Family_income = f,
-        First_year_grade = round(30 + .35 * s + .1 * f + 6 * g + stats::rnorm(n, 0, 6), 1))),
-      "Loaded simulated practice data, not real statistics: 2,400 students. A scholarship is offered from an entrance score of 60. Its true effect on the grade is 6."))
+    d <- utils::read.csv(system.file("examples", paste0(which, ".csv"), package = "DJiTMetrics"))
+    return(add_note(new_cm(d), switch(which,
+      policy = "Loaded simulated practice data, not real statistics: 40 states, 24 of which start a school policy in 2007, 2010 or 2013. The true effect starts at 1.5 and grows to 4.",
+      scholarship = "Loaded simulated practice data, not real statistics: 2,400 students. A scholarship is offered from an entrance score of 60. Its true effect on the grade is 6.")))
   }
   if (which == "birthweight") {
     d <- MASS::birthwt

@@ -232,7 +232,7 @@ as_result <- function(r) {
         "Diagnostic tests" = tbl(diag_pretty(r), "Pass means the p-value is above 0.05.")),
       plots = list("Actual and fitted values" = plot_fit(r), "CUSUM stability test" = plot_cusum(r)),
       coefs = rbind(lr, transform(r$ect, p_value = NA)),
-      stats = c(Observations = r$N, `R-squared` = r$r2, `Bounds F` = r$F$stat), y = r$y,
+      stats = c(Observations = r$N, `R-squared` = r$r2, `Bounds F` = r$FF$stat), y = r$y,
       sample = r$sample, verdict = c(yes = "good", no = "warn", unclear = "warn")[[r$coint]],
       raw = list(ardl = r)))
   }

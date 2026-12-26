@@ -11,13 +11,13 @@ panel_frame <- function(x, vars, skip_extrapolated = TRUE, min_n = 20) {
   d <- cbind(d, .u = x$ent, .t = x$idx)[ok,]
   n <- tapply(d$.t, d$.u, length)
   l <- period_labels(x)[match(range(d$.t), unique(x$idx))]
-  list(d = d, N = length(n), T = range(n), n = nrow(d),
+  list(d = d, N = length(n), TT = range(n), n = nrow(d),
     balanced = length(unique(n)) == 1 && length(unique(d$.t)) == n[1], sample = l,
     warn = estimated_warning(fl[ok, , drop = FALSE]),
     gaps = any(tapply(d$.t, d$.u, function(z) any(diff(z) != 1))))
 }
 size_text <- function(p) paste0(p$N, " units, ",
-  if (p$T[1] == p$T[2]) p$T[1] else paste(p$T, collapse = " to "), " periods each, ", p$n,
+  if (p$TT[1] == p$TT[2]) p$TT[1] else paste(p$TT, collapse = " to "), " periods each, ", p$n,
   " observations")
 pd <- function(p) plm::pdata.frame(p$d, index = c(".u", ".t"), row.names = FALSE)
 SE_PANEL <- c("Clustered by unit" = "cluster", "Driscoll-Kraay (units affect each other)" = "dk",
@@ -54,28 +54,28 @@ cm_panel <- function(x, y, xvars, model = c("auto", "fe", "twfe", "re", "pooled"
   if (any(within0) && model %in% c("fe", "twfe")) stop2(paste(xvars[within0], collapse = ", "),
     " does not change over time within units, so fixed effects cannot estimate it. Use random effects.")
   P <- plm::plm(fm, D, model = "pooling")
-  F <- plm::plm(fm, D, model = "within")
+  FF <- plm::plm(fm, D, model = "within")
   R <- tryCatch(plm::plm(fm, D, model = "random"), error = function(e) NULL)
-  hs <- if (!is.null(R)) tryCatch(plm::phtest(F, R), error = function(e) NULL)
-  fF <- plm::pFtest(F, P)
+  hs <- if (!is.null(R)) tryCatch(plm::phtest(FF, R), error = function(e) NULL)
+  fF <- plm::pFtest(FF, P)
   lm <- plm::plmtest(P, type = "bp")
   auto <- model == "auto"
   if (auto) model <- if (fF$p.value > .05 && lm$p.value > .05) "pooled" else if (
     is.null(hs) || is.null(R) || hs$p.value < .05) "fe" else "re"
   if (model == "re" && is.null(R)) stop2(
     "Random effects could not be estimated for these data. Use fixed effects.")
-  m <- switch(model, pooled = P, fe = F, re = R,
+  m <- switch(model, pooled = P, fe = FF, re = R,
     twfe = plm::plm(fm, D, model = "within", effect = "twoways"))
   V <- panel_vcov(m, se, nT)
   df <- if (se == "cluster") p$N - 1 else if (se == "dk") nT - 1 else m$df.residual
   cf <- coef_df(coef(m), V, df, nice_term(names(coef(m))))
   r2 <- summary(m)$r.squared[[1]]
-  bg <- tryCatch(plm::pbgtest(F, order = 1), error = function(e) NULL)
-  cd <- tryCatch(plm::pcdtest(F, test = "cd"), error = function(e) NULL)
+  bg <- tryCatch(plm::pbgtest(FF, order = 1), error = function(e) NULL)
+  cd <- tryCatch(plm::pcdtest(FF, test = "cd"), error = function(e) NULL)
   bp <- lmtest::bptest(stats::lm(fm, p$d))
   nm <- c(pooled = "Pooled OLS", fe = "Fixed effects", twfe = "Two-way fixed effects",
     re = "Random effects")[[model]]
-  T <- data.frame(
+  TT <- data.frame(
     Test = c("Unit effects exist? F-test, fixed effects against pooled",
       "Unit effects exist? Breusch-Pagan LM, random effects against pooled",
       "Fixed or random? Hausman", "Serial correlation (Breusch-Godfrey)",
@@ -84,8 +84,8 @@ cm_panel <- function(x, y, xvars, model = c("auto", "fe", "twfe", "re", "pooled"
       if (is.null(bg)) NA else bg$statistic, bp$statistic, if (is.null(cd)) NA else cd$statistic),
     p = c(fF$p.value, lm$p.value, if (is.null(hs)) NA else hs$p.value,
       if (is.null(bg)) NA else bg$p.value, bp$p.value, if (is.null(cd)) NA else cd$p.value))
-  h <- !is.na(T$p) & T$p < .05
-  T$Result <- ifelse(is.na(T$p), "Not available",
+  h <- !is.na(TT$p) & TT$p < .05
+  TT$Result <- ifelse(is.na(TT$p), "Not available",
     ifelse(h,
       c("Unit effects matter", "Unit effects matter", "Prefer fixed effects", "Problem", "Problem",
         "Problem"),
@@ -111,26 +111,26 @@ cm_panel <- function(x, y, xvars, model = c("auto", "fe", "twfe", "re", "pooled"
           " standard errors. ", if (model %in% c("fe", "twfe")) "Within " else "", "R-squared = ",
           num(r2), "; N = ", p$n, ".")),
       "Which model? And diagnostic tests" = tbl(
-        data.frame(Test = T$Test, Statistic = ifelse(is.na(T$stat), "", num(T$stat)),
-          `p-value` = pnum(T$p), Result = T$Result, check.names = FALSE),
+        data.frame(Test = TT$Test, Statistic = ifelse(is.na(TT$stat), "", num(TT$stat)),
+          `p-value` = pnum(TT$p), Result = TT$Result, check.names = FALSE),
         "Decisions at the 5% level. Serial correlation and dependence are tested on the fixed effects model.")),
     list("Coefficients" = coef_plot(cf[cf$Term != "Constant",])), cf,
     c(Observations = p$n, Units = p$N, `R-squared` = r2), y, p$sample,
-    raw = list(tests = T, model = model))
+    raw = list(tests = TT, model = model))
 }
 
 cips_block <- function(M, trend, lag) {
-  T <- nrow(M)
+  TT <- nrow(M)
   N <- ncol(M)
   b <- rowMeans(M)
   db <- c(NA, diff(b))
-  lb <- c(NA, b[-T])
+  lb <- c(NA, b[-TT])
   st <- apply(M, 2, function(z) {
     d <- c(NA, diff(z))
-    X <- cbind(1, l = c(NA, z[-T]), lb, db)
-    if (trend) X <- cbind(X, seq_len(T))
-    if (lag) for (j in seq_len(lag)) X <- cbind(X, c(rep(NA, j), d[seq_len(T - j)]),
-      c(rep(NA, j), db[seq_len(T - j)]))
+    X <- cbind(1, l = c(NA, z[-TT]), lb, db)
+    if (trend) X <- cbind(X, seq_len(TT))
+    if (lag) for (j in seq_len(lag)) X <- cbind(X, c(rep(NA, j), d[seq_len(TT - j)]),
+      c(rep(NA, j), db[seq_len(TT - j)]))
     ok <- complete.cases(X, d)
     f <- summary(stats::lm(d[ok] ~ X[ok,] - 1))
     f$coefficients[2, 3]
@@ -139,11 +139,11 @@ cips_block <- function(M, trend, lag) {
   mean(pmin(pmax(st, tr[1]), tr[2]))
 }
 # simulated critical values for this N and T under a common-factor unit root
-cips_cv <- function(N, T, trend, lag, R = 400) {
+cips_cv <- function(N, TT, trend, lag, R = 400) {
   fixed_seed()
   s <- replicate(R, {
-    f <- stats::rnorm(T + 20)
-    M <- apply(matrix(stats::rnorm((T + 20) * N), T + 20), 2, function(e) cumsum(e + f))[-(1:20),]
+    f <- stats::rnorm(TT + 20)
+    M <- apply(matrix(stats::rnorm((TT + 20) * N), TT + 20), 2, function(e) cumsum(e + f))[-(1:20),]
     tryCatch(cips_block(M, trend, lag), error = function(e) NA)
   })
   quantile(s, c(.01, .05, .1), na.rm = TRUE, names = FALSE)
@@ -156,11 +156,14 @@ cips_cv <- function(N, T, trend, lag, R = 400) {
 #' @param trend Include a time trend? For the Johansen test: the form of the trend.
 #' @param max_lag Largest number of lags to try.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_panel_unit_roots <- function(x, vars, tests = c("LLC", "IPS", "Fisher", "CIPS"), trend = FALSE,
-  max_lag = 1, skip_extrapolated = TRUE) {
+  max_lag = 1, skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   need_panel(x)
   need_num(x, vars)
   if (!length(tests)) stop2("Choose at least one test.")
@@ -190,8 +193,8 @@ cm_panel_unit_roots <- function(x, vars, tests = c("LLC", "IPS", "Fisher", "CIPS
     vt <- apply(M, 2, var) == 0
     if (any(vt)) stop2(v, " never changes in ",
       paste(utils::head(colnames(M)[vt], 3), collapse = ", "), ". Drop those units.")
-    T <- nrow(M)
-    ml <- min(max_lag, max(0, floor(T / 3) - 3))
+    TT <- nrow(M)
+    ml <- min(max_lag, max(0, floor(TT / 3) - 3))
     ord <- c()
     one <- function(M, t, tr) {
       D <- as.data.frame(M)
@@ -309,7 +312,7 @@ cm_dependence <- function(x, y, xvars = character(), skip_extrapolated = TRUE) {
         Ti <- length(q$y)
         s <- sum((q$y - q$X %*% fe)^2) / (Ti - 1)
         XX <- crossprod(q$X)
-        list(A = XX / s, b = crossprod(q$X, q$y) / s, bi = solve(XX, crossprod(q$X, q$y)), T = Ti)
+        list(A = XX / s, b = crossprod(q$X, q$y) / s, bi = solve(XX, crossprod(q$X, q$y)), TT = Ti)
       })
       wf <- solve(Reduce(`+`, lapply(G, `[[`, "A")), Reduce(`+`, lapply(G, `[[`, "b")))
       S <- sum(vapply(G, function(g) {
@@ -317,7 +320,7 @@ cm_dependence <- function(x, y, xvars = character(), skip_extrapolated = TRUE) {
           drop(t(d) %*% g$A %*% d)
         },
         1))
-      Tb <- mean(vapply(G, `[[`, 1, "T"))
+      Tb <- mean(vapply(G, `[[`, 1, "TT"))
       de <- sqrt(N) * (S / N - k) / sqrt(2 * k)
       da <- sqrt(N) * (S / N - k) / sqrt(2 * k * (Tb - k - 1) / (Tb + 1))
       D <- c(de, da)
@@ -365,7 +368,7 @@ cm_gmm <- function(x, y, xvars, type = c("difference", "system"), steps = c("two
   endogenous <- intersect(endogenous, xvars)
   p <- panel_frame(x, c(y, xvars), skip_extrapolated)
   if (p$gaps) stop2("Some units have gaps between years. Fill them on tab 3 first.")
-  if (p$T[2] < 4) stop2("GMM needs at least four periods.")
+  if (p$TT[2] < 4) stop2("GMM needs at least four periods.")
   D <- pd(p)
   y_lags <- as.integer(y_lags)
   mx <- max(2, min(as.integer(max_instrument_lag), length(unique(p$d$.t)) - 2))
@@ -391,22 +394,22 @@ cm_gmm <- function(x, y, xvars, type = c("difference", "system"), steps = c("two
   a2 <- tryCatch(plm::mtest(m, order = 2, vcov = plm::vcovHC(m)), error = function(e) NULL)
   sg <- s$sargan
   g <- function(z, w) if (is.null(z)) NA else as.numeric(z[[w]])
-  T <- data.frame(
+  TT <- data.frame(
     Test = c("AR(1) in differences", "AR(2) in differences",
       if (steps == "twosteps") "Overidentification (Hansen J)" else "Overidentification (Sargan)"),
     stat = c(g(a1, "statistic"), g(a2, "statistic"), g(sg, "statistic")),
     p = c(g(a1, "p.value"), g(a2, "p.value"), g(sg, "p.value")))
-  T$Result <- ifelse(is.na(T$p), "Not available",
-    c(if (is.na(T$p[1]) || T$p[1] < .1) "As expected" else "Unusual",
-      if (is.na(T$p[2]) || T$p[2] > .05) "Pass" else "Problem",
-      if (is.na(T$p[3]) || T$p[3] > .05) "Pass" else "Problem"))
+  TT$Result <- ifelse(is.na(TT$p), "Not available",
+    c(if (is.na(TT$p[1]) || TT$p[1] < .1) "As expected" else "Unusual",
+      if (is.na(TT$p[2]) || TT$p[2] > .05) "Pass" else "Problem",
+      if (is.na(TT$p[3]) || TT$p[3] > .05) "Pass" else "Problem"))
   rho <- sum(cf$Coefficient[1:y_lags])
   lr <- if (length(xvars) && rho < 1) data.frame(Variable = xvars,
     `Long-run effect` = num(cf$Coefficient[match(xvars, cf$Term)] / (1 - rho), 4),
     check.names = FALSE)
-  T$stat <- ifelse(is.na(T$stat), "", num(T$stat))
-  T$p <- pnum(T$p)
-  names(T)[2:3] <- c("Statistic", "p-value")
+  TT$stat <- ifelse(is.na(TT$stat), "", num(TT$stat))
+  TT$p <- pnum(TT$p)
+  names(TT)[2:3] <- c("Statistic", "p-value")
   new_result(paste0(if (type == "system") "System" else "Difference", " GMM for ", y),
     c(paste0("The model uses ", p$N, " units and ", ni, " instruments."),
       paste0("The lagged dependent variable has a coefficient of ", num(rho), ", so ",
@@ -419,7 +422,7 @@ cm_gmm <- function(x, y, xvars, type = c("difference", "system"), steps = c("two
       if (length(sg) && sg$p.value < .05) "The overidentification test rejects the instruments.",
       if (steps == "twosteps" && length(sg) && sg$p.value > .99) "A Hansen p-value close to 1 is a sign of too many instruments.",
       if (p$N < 30) "GMM is designed for many units and few periods. With few units, the results are unreliable.",
-      if (p$T[2] > 15) "The panel is long for GMM. Consider PMG or CS-ARDL."),
+      if (p$TT[2] > 15) "The panel is long for GMM. Consider PMG or CS-ARDL."),
     Filter(Negate(is.null),
       list(
         "GMM results" = coef_table(cf,
@@ -428,11 +431,11 @@ cm_gmm <- function(x, y, xvars, type = c("difference", "system"), steps = c("two
               " One-step with robust",
             " standard errors. ", if (time_effects) "Year effects included. ", ni, " instruments",
             if (collapse) " (collapsed)", ".")),
-        "Validity tests" = tbl(T, "AR(1) is normally present. AR(2) should not be."),
+        "Validity tests" = tbl(TT, "AR(1) is normally present. AR(2) should not be."),
         "Long-run effects" = if (!is.null(lr)) tbl(lr,
           "Short-run coefficient divided by one minus the lagged dependent coefficients."))),
     list(), cf, c(Observations = p$n, Units = p$N, Instruments = ni), y, p$sample,
-    raw = list(coef = cf, tests = T))
+    raw = list(coef = cf, tests = TT))
 }
 
 # ---- panel ARDL: pooled mean group, mean group, dynamic fixed effects, CS-ARDL ----

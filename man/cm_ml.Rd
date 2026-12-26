@@ -14,7 +14,8 @@ cm_ml(
   group = "",
   test_share = 0.25,
   folds = 5,
-  skip_extrapolated = TRUE
+  skip_extrapolated = TRUE,
+  seed = 123
 )
 }
 \arguments{
@@ -37,6 +38,9 @@ cm_ml(
 \item{folds}{Number of folds in cross-validation.}
 
 \item{skip_extrapolated}{Leave out extrapolated values? Interpolated values are always kept.}
+
+\item{seed}{Start value for random numbers, so that results can be repeated. \code{NULL}
+uses the current state of R's random number generator.}
 }
 \value{
 A \code{cm_result} object: a list with the tables, a plot, plain-language text,

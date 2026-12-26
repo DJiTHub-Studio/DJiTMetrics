@@ -49,10 +49,13 @@ wt_coh <- function(a, b, sc, dj) {
 #' @param xvar Name of the second variable.
 #' @param simulations Number of simulations for the significance test.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
-cm_wavelet <- function(x, y, xvar, simulations = 100, skip_extrapolated = TRUE) {
+cm_wavelet <- function(x, y, xvar, simulations = 100, skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   roles(y, xvar)
   if (length(xvar) != 1) stop2("Choose one second variable.")
   f <- ts_frame(x, c(y, xvar), skip_extrapolated, 40)
@@ -129,7 +132,7 @@ cm_wavelet <- function(x, y, xvar, simulations = 100, skip_extrapolated = TRUE) 
       legend.position = "right", legend.title = ggplot2::element_text(),
       panel.grid = ggplot2::element_blank())
   bn <- cut(per, c(0, 4, 8, 16, 32, 64, Inf), c("2-4", "4-8", "8-16", "16-32", "32-64", "over 64"))
-  T <- do.call(rbind,
+  TT <- do.call(rbind,
     lapply(levels(bn), function(l) {
       i <- which(bn == l & keep)
       if (!length(i)) return(NULL)
@@ -140,7 +143,7 @@ cm_wavelet <- function(x, y, xvar, simulations = 100, skip_extrapolated = TRUE) 
       data.frame(band = l, coh = mean(W$R2[i, , drop = FALSE][M]), sig = S,
         inph = mean(cos(ph) > 0))
     }))
-  top <- T[which.max(T$coh),]
+  top <- TT[which.max(TT$coh),]
   new_result(paste("Wavelet coherence:", y, "and", xvar),
     c(
       paste0("Co-movement is strongest at cycles of ", top$band, " periods (average coherence ",
@@ -157,9 +160,9 @@ cm_wavelet <- function(x, y, xvar, simulations = 100, skip_extrapolated = TRUE) 
       if (simulations > 0 && simulations < 300) paste0("Significance uses ", simulations,
         " simulations. Use 300 or more for the final version of a paper.")),
     list("Average coherence by cycle length" = tbl(
-      data.frame(`Cycle length (periods)` = T$band, Coherence = num(T$coh),
-        `Share significant` = ifelse(is.na(T$sig), "", paste0(round(100 * T$sig), "%")),
-        `Share in phase` = paste0(round(100 * T$inph), "%"), check.names = FALSE),
+      data.frame(`Cycle length (periods)` = TT$band, Coherence = num(TT$coh),
+        `Share significant` = ifelse(is.na(TT$sig), "", paste0(round(100 * TT$sig), "%")),
+        `Share in phase` = paste0(round(100 * TT$inph), "%"), check.names = FALSE),
       "Only the reliable region, outside the edge area, is used. Even unrelated series are significant about 5% of the time.")),
     list("Wavelet coherence" = g), sample = f$sample,
     raw = list(R2 = W$R2, phase = W$phase, period = per))
@@ -179,12 +182,12 @@ var_fit <- function(D, p) {
 qvar_fit <- function(D, p, tau) {
   Z <- cbind(1, lag_mat(D, p))
   Y <- D[-seq_len(p), , drop = FALSE]
-  F <- lapply(seq_len(ncol(D)), function(i) {
+  FF <- lapply(seq_len(ncol(D)), function(i) {
     f <- suppressWarnings(quantreg::rq.fit.br(Z, Y[, i], tau = tau))
     list(b = f$coefficients[-1], e = Y[, i] - drop(Z %*% f$coefficients))
   })
-  list(B = unname(t(vapply(F, `[[`, numeric(ncol(Z) - 1), "b"))),
-    S = unname(crossprod(E <- vapply(F, `[[`, numeric(nrow(Y)), "e"))) / nrow(Y),
+  list(B = unname(t(vapply(FF, `[[`, numeric(ncol(Z) - 1), "b"))),
+    S = unname(crossprod(E <- vapply(FF, `[[`, numeric(nrow(Y)), "e"))) / nrow(Y),
     Sc = unname(crossprod(scale(E, TRUE, FALSE))) / nrow(Y))
 }
 as_zoo <- function(D) zoo::zoo(D, as.Date("1970-01-01") + seq_len(nrow(D)))
@@ -391,12 +394,16 @@ cm_connectedness <- function(x, vars, method = c("tvp", "rolling", "static"),
 #' @param horizon Number of periods ahead.
 #' @param window Window length in periods.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_connect_quantile <- function(x, vars, taus = c(.05, .5, .95), method = c("rolling", "static"),
   residuals = c("standard", "centred"), curve = TRUE, max_lag = 2,
-  criterion = c("BIC", "AIC", "HQ"), horizon = 10, window = 200, skip_extrapolated = TRUE) {
+  criterion = c("BIC", "AIC", "HQ"), horizon = 10, window = 200, skip_extrapolated = TRUE,
+  seed = 123) {
+  use_seed(seed)
   method <- match.arg(method)
   criterion <- match.arg(criterion)
   residuals <- match.arg(residuals)
@@ -427,7 +434,7 @@ cm_connect_quantile <- function(x, vars, taus = c(.05, .5, .95), method = c("rol
     function(q) if (method == "rolling") lapply(at,
       function(e) qvar_fit(s$D[(e - window + 1):e, , drop = FALSE], p, q)) else list(
         qvar_fit(s$D, p, q)))
-  path <- function(F, w) conn_stats(conn_shares(F, vars, horizon, w = w), vars)
+  path <- function(FF, w) conn_stats(conn_shares(FF, vars, horizon, w = w), vars)
   R <- lapply(fits, path, if (cen) "Sc" else "S")
   A <- lapply(fits, path, if (cen) "S" else "Sc")
   names(R) <- names(A) <- ql
@@ -437,14 +444,14 @@ cm_connect_quantile <- function(x, vars, taus = c(.05, .5, .95), method = c("rol
   std <- if (cen) alt else tci
   cnt <- if (cen) tci else alt
   be <- vapply(taus, bench, 1)
-  T <- list("Total connectedness by quantile" = tbl(
+  TT <- list("Total connectedness by quantile" = tbl(
     data.frame(Quantile = ql, `Standard method` = num(std, 2), `Centred residuals` = num(cnt, 2),
       `Unrelated series (benchmark)` = num(be, 2), check.names = FALSE),
     paste0("Total connectedness index in %",
       if (method == "rolling") ", average over rolling windows", ". The benchmark applies the ",
       if (cen) "centred" else "standard",
       " method to the same series after shuffling each one separately, which destroys any real link.")))
-  for (q in ql) T[[paste0("Connectedness table at ", q, " (%)")]] <- tbl(conn_table(R[[q]], vars),
+  for (q in ql) TT[[paste0("Connectedness table at ", q, " (%)")]] <- tbl(conn_table(R[[q]], vars),
     paste0("Rows receive, columns transmit. Quantile VAR with ", p, " lag(s), horizon ", horizon,
       ", ", residuals, " residuals",
       if (method == "rolling") paste0(", average over rolling windows of ", window), "."))
@@ -514,7 +521,7 @@ cm_connect_quantile <- function(x, vars, taus = c(.05, .5, .95), method = c("rol
         "The most extreme quantile is estimated from about ", round(N * min(taus, 1 - taus)),
         " observations beyond it, for ", k * p + 1,
         " coefficients per equation. Use a longer window or less extreme quantiles.")),
-    T, P, stats = c(Observations = f$n), sample = f$sample,
+    TT, P, stats = c(Observations = f$n), sample = f$sample,
     raw = list(tci = tci, standard = std, centred = cnt, bench = be, roll = R, p = p))
 }
 
@@ -555,11 +562,11 @@ cm_connect_frequency <- function(x, vars, bands = c(5, 20), method = c("tvp", "r
   R <- lapply(1:nb, function(b) conn_stats(array(Q[, , b,], c(k, k, dim(Q)[4])), vars))
   names(R) <- bn
   tci <- vapply(R, `[[`, 1, "tci")
-  T <- list("Total connectedness by cycle length" = tbl(
+  TT <- list("Total connectedness by cycle length" = tbl(
     data.frame(Band = c(bn, "Total"), TCI = num(c(tci, sum(tci)), 2),
       Share = paste0(num(100 * c(tci, sum(tci)) / sum(tci), 1), "%"), check.names = FALSE),
     "Bands add up to the total. As in the original package, the lengths count half cycles: 5 periods is half of a full cycle of 10."))
-  for (b in bn) T[[paste0("Connectedness, ", tolower(substr(b, 1, 1)), substring(b, 2), " (%)")]] <-
+  for (b in bn) TT[[paste0("Connectedness, ", tolower(substr(b, 1, 1)), substring(b, 2), " (%)")]] <-
     tbl(conn_table(R[[b]], vars),
       paste0("Rows receive, columns transmit. Lags = ", s$p, ", horizon = ", horizon, "."))
   P <- list()
@@ -584,7 +591,7 @@ cm_connect_frequency <- function(x, vars, bands = c(5, 20), method = c("tvp", "r
       vapply(bn, function(b) paste0(b, ": ", roles_text(R[[b]]$net, vars)), "")),
     c(f$warn, order_warning(x, vars, c("I(1)", "I(2) or higher"), STATN),
       if (method == "tvp") START),
-    T, P, stats = c(Observations = f$n, TCI = sum(tci)), sample = f$sample,
+    TT, P, stats = c(Observations = f$n, TCI = sum(tci)), sample = f$sample,
     raw = list(bands = R, C = Q))
 }
 
@@ -620,9 +627,9 @@ cm_connect_asymmetric <- function(x, vars, method = c("tvp", "rolling", "static"
   })
   tci <- vapply(R, `[[`, 1, "tci")
   d <- tci[1] - tci[2]
-  T <- list("Total connectedness" = tbl(
+  TT <- list("Total connectedness" = tbl(
     data.frame(Part = c(names(L), "Difference"), TCI = num(c(tci, d), 2))))
-  for (n in names(L)) T[[paste0(n, ": connectedness table (%)")]] <- tbl(conn_table(R[[n]], vars),
+  for (n in names(L)) TT[[paste0(n, ": connectedness table (%)")]] <- tbl(conn_table(R[[n]], vars),
     paste0("Rows receive, columns transmit. Lags = ", s$p, ", horizon = ", horizon, "."))
   P <- list()
   if (length(R[[1]]$at)) {
@@ -647,7 +654,7 @@ cm_connect_asymmetric <- function(x, vars, method = c("tvp", "rolling", "static"
     c(f$warn, order_warning(x, vars, c("I(1)", "I(2) or higher"), STATN),
       if (method == "tvp") START,
       "The difference between good and bad connectedness is descriptive. No significance test is applied."),
-    T, P, stats = c(Observations = f$n), sample = f$sample, raw = list(parts = R))
+    TT, P, stats = c(Observations = f$n), sample = f$sample, raw = list(parts = R))
 }
 
 #' R-squared connectedness: contemporaneous and lagged spillovers
@@ -685,9 +692,9 @@ cm_connect_r2 <- function(x, vars, method = c("rolling", "static"), lags = 1, wi
     Lagged = if (lags) conn_stats(A(2), vars))
   if (!lags) R <- R[1]
   tci <- vapply(R, `[[`, 1, "tci")
-  T <- list("Total connectedness" = tbl(data.frame(Part = names(R), TCI = num(tci, 2)),
+  TT <- list("Total connectedness" = tbl(data.frame(Part = names(R), TCI = num(tci, 2)),
     "Average share of each variable's variation (R-squared, %) explained by the other variables."))
-  for (r in names(R)) T[[paste0(r, " connectedness table (%)")]] <- tbl(conn_table(R[[r]], vars),
+  for (r in names(R)) TT[[paste0(r, " connectedness table (%)")]] <- tbl(conn_table(R[[r]], vars),
     "Rows receive, columns transmit. The diagonal holds the variable's own lags.")
   P <- list()
   if (method == "rolling") {
@@ -709,7 +716,7 @@ cm_connect_r2 <- function(x, vars, method = c("rolling", "static"), lags = 1, wi
           "% with a lag"),
         "."),
       roles_text(R[[1]]$net, vars)),
-    c(f$warn, order_warning(x, vars, c("I(1)", "I(2) or higher"), STATN)), T, P,
+    c(f$warn, order_warning(x, vars, c("I(1)", "I(2) or higher"), STATN)), TT, P,
     stats = c(Observations = f$n, TCI = tci[[1]]), sample = f$sample, raw = list(parts = R))
 }
 
@@ -775,13 +782,16 @@ tv_stats <- function(D, eff, cau, p, d, w, trend) {
 #' @param bootstrap Type of bootstrap.
 #' @param runs Number of bootstrap repetitions.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_tv_granger <- function(x, cause, effect, controls = character(), max_lag = 6,
   criterion = c("BIC", "AIC", "HQ"), d_max = 1, window = 0,
   control = c("1" = 5, "4" = 8, "12" = 12)[[as.character(x$freq)]], trend = FALSE,
-  bootstrap = c("wild", "residual"), runs = 499, skip_extrapolated = TRUE) {
+  bootstrap = c("wild", "residual"), runs = 499, skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   criterion <- match.arg(criterion)
   bootstrap <- match.arg(bootstrap)
   roles(cause, effect, controls)
@@ -1004,7 +1014,7 @@ cm_garch <- function(x, y, model = c("garch", "gjr", "egarch"), dist = c("t", "n
   if (model == "gjr") pers <- pw[ar + 3] + pw[ar + 4] + pw[ar + 5] / 2
   ll <- as.numeric(rugarch::likelihood(u))
   sc <- 1
-  F <- as.numeric(rugarch::sigma(rugarch::ugarchforecast(u, n.ahead = horizon)))^2
+  FF <- as.numeric(rugarch::sigma(rugarch::ugarchforecast(u, n.ahead = horizon)))^2
   lb <- stats::Box.test(s, 10, "Ljung")
   l2 <- stats::Box.test(s^2, 10, "Ljung")
   r2 <- stats::Box.test((z - mean(z))^2, 10, "Ljung")
@@ -1047,7 +1057,7 @@ cm_garch <- function(x, y, model = c("garch", "gjr", "egarch"), dist = c("t", "n
         Statistic = num(c(lb$statistic, l2$statistic)), `p-value` = pnum(c(lb$p.value, l2$p.value)),
         Result = ifelse(c(lb$p.value, l2$p.value) > .05, "Pass", "Problem"), check.names = FALSE)),
       "Volatility forecast" = tbl(data.frame(`Periods ahead` = as.character(1:horizon),
-        `Standard deviation` = num(sqrt(F) * sc, 4), check.names = FALSE))),
+        `Standard deviation` = num(sqrt(FF) * sc, 4), check.names = FALSE))),
     list("Conditional volatility" = ggplot2::ggplot(data.frame(t = fr$t, y = sqrt(h) * sc),
       ggplot2::aes(.data$t, .data$y)) + ggplot2::geom_line(colour = PAL[1], linewidth = .5) +
         theme_cm() + axis_of(fr) + ggplot2::labs(y = "Conditional standard deviation")),

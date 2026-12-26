@@ -3,11 +3,11 @@ mk <- function(...) { f <- tempfile(fileext = ".csv"); utils::write.csv(data.fra
 
 test_that("ARDL matches statsmodels 'UECM' (Python)", {
   r <- cm_ardl(dk, "LRM", v, case = 3, order = c(3, 1, 3, 2))
-  expect_equal(r$F$stat, 6.20587, tolerance = 1e-5); expect_equal(r$T$stat, -4.547939, tolerance = 1e-6)
+  expect_equal(r$FF$stat, 6.20587, tolerance = 1e-5); expect_equal(r$TT$stat, -4.547939, tolerance = 1e-6)
   expect_equal(r$long$Coefficient, c(.9964676357, -4.5381159588, 2.8915201388), tolerance = 1e-8)
   expect_equal(r$long$Std_error, c(.1239310022, .5202960556, .9950853411), tolerance = 1e-8)
   r <- cm_ardl(dk, "LRM", v, case = 5, order = c(3, 1, 3, 2))
-  expect_equal(r$F$stat, 6.78532, tolerance = 1e-5); expect_equal(r$long$Coefficient, c(.7662753687, -4.2888089122, 1.9562804921), tolerance = 1e-8)
+  expect_equal(r$FF$stat, 6.78532, tolerance = 1e-5); expect_equal(r$long$Coefficient, c(.7662753687, -4.2888089122, 1.9562804921), tolerance = 1e-8)
 })
 test_that("ADF and KPSS match statsmodels (Python)", {
   u <- cm_unit_roots(dk, c("LRM", "LRY", "IBO", "IDE"), trend = TRUE, criterion = "AIC", max_lag = 4)$table
@@ -16,7 +16,7 @@ test_that("ADF and KPSS match statsmodels (Python)", {
   expect_equal(u$Level[u$Test == "KPSS"], c(.27512, .15101, .29643, .22127), tolerance = 1e-4)
 })
 test_that("simulated bounds match the published asymptotic ones", {
-  z <- DJiTMetrics:::sim_bounds(3, 3, 1000, c(.1, .05, .01), R = 10000)$F
+  z <- DJiTMetrics:::sim_bounds(3, 3, 1000, c(.1, .05, .01), R = 10000)$FF
   expect_equal(c(z), c(2.72, 3.23, 4.29, 3.77, 4.35, 5.61), tolerance = .02)
 })
 test_that("cleaning reads messy numbers", {

@@ -734,9 +734,9 @@ cm_advise <- function(x, y, xvars = character(), goal = "effect") {
   if (goal %in% c("forecast", "predict")) {
     if (goal == "forecast") {
       if (is.null(x$time)) stop2("Forecasting needs a time column. Choose it on tab 1.")
-      T <- n_periods(x)
-      fa("Length", paste(T, "periods"),
-        if (T < 60) "Short: simple methods often forecast best." else
+      TT <- n_periods(x)
+      fa("Length", paste(TT, "periods"),
+        if (TT < 60) "Short: simple methods often forecast best." else
           "Long enough to compare simple and machine learning methods.")
       add("forecast", "Compares classical and machine learning methods on your own past data.",
         "Best fit")
@@ -820,9 +820,9 @@ cm_advise <- function(x, y, xvars = character(), goal = "effect") {
   diffs <- !s0
   if (pan) {
     N <- length(units_of(x))
-    T <- n_periods(x)
-    fa("Panel size", paste0(N, " units, ", T, " periods, ", n, " complete rows"),
-      if (N > 3 * T) "Many units, few periods: fixed effects or GMM." else if (T >= 20) "Long panel: panel ARDL methods are possible." else
+    TT <- n_periods(x)
+    fa("Panel size", paste0(N, " units, ", TT, " periods, ", n, " complete rows"),
+      if (N > 3 * TT) "Many units, few periods: fixed effects or GMM." else if (TT >= 20) "Long panel: panel ARDL methods are possible." else
         "Medium panel: fixed effects with robust standard errors.")
     dep <- tryCatch(cm_dependence(x, y, xvars), error = function(e) NULL)
     cd <- !is.null(dep) && dep$raw$cd$p[1] < .05
@@ -833,7 +833,7 @@ cm_advise <- function(x, y, xvars = character(), goal = "effect") {
       if (!is.null(dep$raw$delta)) fa("Same slopes in all units?", if (het) "No" else "Yes",
         if (het) "Mean group or CS-ARDL methods." else "Pooled methods are fine.")
     }
-    if (goal %in% c("longrun", "asym") && T >= 20 && !i2) {
+    if (goal %in% c("longrun", "asym") && TT >= 20 && !i2) {
       add("pardl",
         if (cd) "Long panel with correlated units. Choose the CS-ARDL estimator." else if (het) "Long panel with different slopes. Choose MG, and compare with PMG." else
           "Long panel. Start with PMG and let the Hausman test decide against MG.",
@@ -843,26 +843,26 @@ cm_advise <- function(x, y, xvars = character(), goal = "effect") {
         "Possible")
     } else if (goal == "dist") {
       add("mmqr",
-        if (T < 20) "Keeps unit effects, but tail estimates are pulled to the average in short panels." else
+        if (TT < 20) "Keeps unit effects, but tail estimates are pulled to the average in short panels." else
           "Keeps unit effects and shows effects across the distribution.",
         "Best fit")
       add("quantile", "A simpler alternative, for comparison.")
     } else if (goal %in% c("effect", "longrun", "asym")) {
-      if (N >= 50 && T <= 15) add("gmm",
+      if (N >= 50 && TT <= 15) add("gmm",
         "Many units and few periods: suitable if the past of the dependent variable matters or regressors are endogenous.",
         if (goal == "effect") "Good choice" else "Best fit")
       add("panel",
-        paste0("Start here. Use ", if (cd && T >= 20) "Driscoll-Kraay" else "clustered",
+        paste0("Start here. Use ", if (cd && TT >= 20) "Driscoll-Kraay" else "clustered",
           " standard errors."),
         if (goal == "effect") "Best fit" else "Good choice")
-      if (T >= 20 && !i2 && goal == "effect") add("pardl",
+      if (TT >= 20 && !i2 && goal == "effect") add("pardl",
         "The panel is long enough to separate long-run from short-run effects.")
     }
     if (goal == "policy") {
       add("did", "Compares units that adopt a policy with those that do not, or do so later.",
         "Best fit")
       add("synth", "Use this if only one or a few units are treated.",
-        if (T >= 15) "Good choice" else "Possible")
+        if (TT >= 15) "Good choice" else "Possible")
       add("rdd", "Use this if a score or limit decides who is treated.", "Possible")
     }
     if (goal %in% c("cause", "spill")) {
@@ -874,12 +874,12 @@ cm_advise <- function(x, y, xvars = character(), goal = "effect") {
       if (length(xvars)) add("localproj",
         "Follows the effect of one variable on another over time.")
     }
-    if (goal == "longrun" && T >= 15 && !s0) add("panelcoint",
+    if (goal == "longrun" && TT >= 15 && !s0) add("panelcoint",
       "Report this before a long-run model.", "Do first")
     if (goal %in% c("vol", "event", "cycle")) fa("Research question", names(GOALS)[GOALS == goal],
       "DJiTMetrics does this for single series only. Keep one unit on tab 2, or load one column per unit.")
     if (goal != "policy") add("dependence", "Report this before the main model.", "Do first")
-    if (T >= 10 && goal != "policy") add("panelur", "Report this before the main model.",
+    if (TT >= 10 && goal != "policy") add("panelur", "Report this before the main model.",
       "Do first")
   } else {
     fa("Sample size", paste(n, "complete periods"),
@@ -1047,10 +1047,10 @@ cm_robustness <- function(x, r) {
   }
   if (r$fn != "cm_event_study" && !is.null(x$time)) {
     l <- period_labels(x)
-    T <- length(l)
-    k <- max(1, round(T * .1))
-    S[["Without the first 10%"]] <- list(cm_sample(x, l[k + 1], l[T]), a)
-    S[["Without the last 10%"]] <- list(cm_sample(x, l[1], l[T - k]), a)
+    TT <- length(l)
+    k <- max(1, round(TT * .1))
+    S[["Without the first 10%"]] <- list(cm_sample(x, l[k + 1], l[TT]), a)
+    S[["Without the last 10%"]] <- list(cm_sample(x, l[1], l[TT - k]), a)
     if (r$fn %in% c("cm_ols", "cm_panel", "cm_quantile", "cm_garch", "cm_iv")) {
       vs <- unlist(a[names(a) %in% c("y", "xvars", "endogenous", "exogenous", "instruments")])
       w <- x

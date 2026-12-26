@@ -1,7 +1,7 @@
 Package: DJiTMetrics
 Type: Package
 Title: Point-and-Click Econometrics, Forecasting and Machine Learning
-Version: 0.8.1
+Version: 1.0.0
 Authors@R: c(
     person("Dasauki", "Musa", email = "mdasauki@gmail.com",
            role = c("aut", "cre")),
@@ -12,21 +12,32 @@ Description: A browser-based interface that runs established R packages for
     panel data, fill gaps, convert frequencies, extrapolate, draw charts, choose a
     method, estimate time series, panel, survey, policy evaluation, quantile,
     volatility and connectedness models, check robustness, and export the results
-    to Word, Excel and LaTeX. Every click is recorded as R code that reproduces
-    the analysis.
+    to 'Word', 'Excel' and 'LaTeX'. Methods include the bounds test for
+    cointegration of Pesaran, Shin and Smith (2001) <doi:10.1002/jae.616>,
+    difference-in-differences with several periods of Callaway and Sant'Anna
+    (2021) <doi:10.1016/j.jeconom.2020.12.001>, and dynamic connectedness based
+    on time-varying parameter vector autoregressions of Antonakakis,
+    Chatziantoniou and Gabauer (2020) <doi:10.3390/jrfm13040084>. Every click is
+    recorded as R code that reproduces the analysis.
 License: GPL-3
 URL: https://github.com/DJiTHub-Studio/DJiTMetrics
 BugReports: https://github.com/DJiTHub-Studio/DJiTMetrics/issues
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
-Imports: shiny, bslib, DT, readxl, ggplot2, urca, forecast, plm, quantreg,
-    vars, sandwich, jsonlite, lmtest, strucchange, ARDL, MASS, officer,
-    flextable, datasets, grDevices, stats, utils
+Imports: shiny, bslib, DT, readxl, ggplot2, urca, forecast, plm,
+        quantreg, vars, sandwich, jsonlite, lmtest, strucchange, ARDL,
+        MASS, officer, flextable, datasets, grDevices, stats, utils,
+        withr
 Suggests: did, Synth, rdrobust, rddensity, ConnectednessApproach, zoo,
-    rugarch, rmgarch, Westerlund, survival, glmnet, ranger, gbm, e1071,
-    nnet, rpart, xgboost, haven, writexl, rstudioapi, knitr, rmarkdown,
-    testthat (>= 3.0.0)
+        rugarch, rmgarch, Westerlund, survival, glmnet, ranger, gbm,
+        e1071, nnet, rpart, xgboost, haven, writexl, rstudioapi, knitr,
+        rmarkdown, testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Config/testthat/edition: 3
-Collate: 'engines.R' 'data.R' 'colours.R' 'clean.R' 'fill.R' 'extend.R' 'analysis.R' 'plots.R' 'result.R' 'report.R' 'models_ts.R' 'models_fin.R' 'connect_versions.R' 'models_panel.R' 'models_policy.R' 'models_panel2.R' 'models_survey.R' 'models_ts2.R' 'models_ml.R' 'validation.R' 'worldbank.R' 'methods.R' 'app.R'
+Collate: 'engines.R' 'data.R' 'colours.R' 'clean.R' 'fill.R' 'extend.R'
+        'analysis.R' 'plots.R' 'result.R' 'report.R' 'models_ts.R'
+        'models_fin.R' 'connect_versions.R' 'models_panel.R'
+        'models_policy.R' 'models_panel2.R' 'models_survey.R'
+        'models_ts2.R' 'models_ml.R' 'validation.R' 'worldbank.R'
+        'methods.R' 'app.R'
 RoxygenNote: 7.3.1

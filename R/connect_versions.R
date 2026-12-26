@@ -167,6 +167,8 @@ parse_groups <- function(s, vars) {
 #' @param groups Groups of variables, such as \code{"Energy = Oil, Gas; Metals = Gold, Silver"}.
 #' @param more_plots Also draw TO, FROM, pairwise and influence plots?
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @examples
@@ -178,7 +180,8 @@ parse_groups <- function(s, vars) {
 cm_connect_versions <- function(x, vars, version = "acg2020", lags = 0, horizon = 10, window = 200,
   tau = .5, heatmap = FALSE, bands = 5, prior = c("BayesPrior", "MinnesotaPrior",
     "UninformativePrior"), gamma = .1, prior_n = 0, kappa1 = .99, kappa2 = .99, corrected = FALSE,
-  groups = "", more_plots = TRUE, skip_extrapolated = TRUE) {
+  groups = "", more_plots = TRUE, skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   prior <- match.arg(prior)
   if (!version %in% names(CONN_VERSIONS)) stop2("Unknown version.")
   V <- CONN_VERSIONS[[version]]
@@ -243,9 +246,9 @@ cm_connect_versions <- function(x, vars, version = "acg2020", lags = 0, horizon 
         note <- paste0("This model is slow, so it was estimated for ", length(at),
           " evenly spaced windows instead of ", n - w + 1, ".")
       }
-      F <- lapply(at, function(e) conn_fit_one(D[(e - w + 1):e, , drop = FALSE], V$model, p, tau))
-    } else F <- list(conn_fit_one(D, V$model, p, tau))
-    a <- conn_arrays(F, vars)
+      FF <- lapply(at, function(e) conn_fit_one(D[(e - w + 1):e, , drop = FALSE], V$model, p, tau))
+    } else FF <- list(conn_fit_one(D, V$model, p, tau))
+    a <- conn_arrays(FF, vars)
   }
   M <- conn_measures(a, V$conn, horizon, bands, corrected, fevd)
   A <- M$sets[[1]]
@@ -296,13 +299,13 @@ cm_connect_versions <- function(x, vars, version = "acg2020", lags = 0, horizon 
       if (prior == "BayesPrior" && prior_n > 0) paste(" from the first", prior_n, "observations")),
     if (V$model == "QVAR") paste0(", quantile ", tau),
     ". The last cell of the NET row is the total index; two numbers are the corrected and the standard index.")
-  T <- lapply(M$sets, function(z) tbl(conn_version_table(z$table), tn))
-  names(T) <- if (length(T) == 1) "Average connectedness table (%)" else
+  TT <- lapply(M$sets, function(z) tbl(conn_version_table(z$table), tn))
+  names(TT) <- if (length(TT) == 1) "Average connectedness table (%)" else
     paste0("Connectedness table: ", c("total", tolower(names(M$sets)[-1])), " (%)")
-  if (V$conn == "frequency") T <- c(list("Total connectedness by cycle length" = tbl(
+  if (V$conn == "frequency") TT <- c(list("Total connectedness by cycle length" = tbl(
     data.frame(Band = names(M$sets), TCI = num(vapply(M$sets, function(z) mean(z$tci), 1), 2),
       check.names = FALSE),
-    "The lengths count half cycles, as in the original package.")), T)
+    "The lengths count half cycles, as in the original package.")), TT)
   if (!is.null(G)) {
     # the group functions need at least two dates, so a whole-sample result is given to them twice
     a2 <- a
@@ -317,12 +320,12 @@ cm_connect_versions <- function(x, vars, version = "acg2020", lags = 0, horizon 
     gi <- hush(ConnectednessApproach::InternalConnectedness(base, G))
     ge <- hush(ConnectednessApproach::ExternalConnectedness(base, G))
     ga <- hush(ConnectednessApproach::AggregatedConnectedness(base, G))
-    T[["Connectedness inside and between groups"]] <- tbl(data.frame(
+    TT[["Connectedness inside and between groups"]] <- tbl(data.frame(
       Part = c("Inside groups (internal)", "Between groups (external)"),
       TCI = num(c(mean(gi$TCI), mean(ge$TCI)), 2)),
       paste0("Groups: ", paste0(names(G), " (", vapply(G, function(i) paste(vars[i], collapse = ", "),
         ""), ")", collapse = "; "), "."))
-    T[["Connectedness between groups (%)"]] <- tbl(conn_version_table(ga$TABLE))
+    TT[["Connectedness between groups (%)"]] <- tbl(conn_version_table(ga$TABLE))
     if (over) P[["Inside and between groups over time"]] <- several_tci(ft,
       list("Inside groups" = gi$TCI[, 1], "Between groups" = ge$TCI[, 1]))
   }
@@ -334,7 +337,7 @@ cm_connect_versions <- function(x, vars, version = "acg2020", lags = 0, horizon 
       D[(e - w2 + 1):e, , drop = FALSE], p, q)), vars), "time", horizon, bands, corrected)$sets[[1]]$tci,
       numeric(length(e2)))
     H <- matrix(H, length(e2))
-    T[["Total connectedness by quantile"]] <- tbl(data.frame(Quantile = tq,
+    TT[["Total connectedness by quantile"]] <- tbl(data.frame(Quantile = tq,
       TCI = num(colMeans(H), 2)), if (roll) "Average over 120 evenly spaced windows.")
     fh <- at_axis(f, e2)
     P[["Total connectedness by quantile"]] <- if (roll) ggplot2::ggplot(
@@ -365,7 +368,7 @@ cm_connect_versions <- function(x, vars, version = "acg2020", lags = 0, horizon 
         "The corrected index is not defined for the joint versions, so the standard joint index is shown.",
       if (V$model == "QVAR" && (abs(tau - .5) > .1 || heatmap))
         "At low and high quantiles, this method gives high values even for unrelated series. Compare with the benchmark in the method Quantile connectedness (QVAR)."),
-    T, P, stats = c(Observations = n, TCI = tci), sample = f$sample,
+    TT, P, stats = c(Observations = n, TCI = tci), sample = f$sample,
     raw = list(tci = A$tci, net = net, sets = M$sets))
   r$refs <- c(V$ref, if (corrected) "Chatziantoniou, I. and Gabauer, D. (2021). EMU risk-synchronisation and financial fragility through the prism of dynamic connectedness. The Quarterly Review of Economics and Finance, 79, 1-14.",
     if (!is.null(G)) "Chatziantoniou, I., Elsayed, A. H., Gabauer, D. and Gozgor, G. (2023). Oil price shocks and exchange rate dynamics: Evidence from decomposed and partial connectedness measures for oil importing and exporting economies. Energy Economics, 120, 106627.")

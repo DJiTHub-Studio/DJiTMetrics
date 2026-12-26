@@ -113,8 +113,8 @@ cm_iv <- function(x, y, endogenous, instruments, exogenous = character(),
       a <- stats::lm.fit(Z, d[[v]])
       r <- stats::lm.fit(W, d[[v]])
       q <- length(instruments)
-      F <- (sum(r$residuals^2) - sum(a$residuals^2)) / q / (sum(a$residuals^2) / (n - ncol(Z)))
-      c(F, stats::pf(F, q, n - ncol(Z), lower.tail = FALSE))
+      FF <- (sum(r$residuals^2) - sum(a$residuals^2)) / q / (sum(a$residuals^2) / (n - ncol(Z)))
+      c(FF, stats::pf(FF, q, n - ncol(Z), lower.tail = FALSE))
     },
     c(0, 0)))
   E <- vapply(endogenous, function(v) stats::lm.fit(Z, d[[v]])$residuals, numeric(n))
@@ -174,12 +174,16 @@ wald <- function(R, b, V) {
 #' @param small_sample Use small-sample critical values?
 #' @param horizon Number of periods ahead.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_nardl <- function(x, y, asym, controls = character(), case = 3,
   max_lag = c("1" = 2, "4" = 4, "12" = 6)[[as.character(x$freq)]],
-  criterion = c("BIC", "AIC", "HQ"), small_sample = FALSE, horizon = 20, skip_extrapolated = TRUE) {
+  criterion = c("BIC", "AIC", "HQ"), small_sample = FALSE, horizon = 20, skip_extrapolated = TRUE,
+  seed = 123) {
+  use_seed(seed)
   criterion <- match.arg(criterion)
   need_series(x)
   if (!length(asym)) stop2("Choose at least one variable with asymmetric effects.")
@@ -367,12 +371,15 @@ cm_granger <- function(x, vars, method = c("toda", "standard"),
 #' @param horizon Number of periods ahead.
 #' @param runs Number of bootstrap repetitions.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_var <- function(x, vars, max_lag = c("1" = 3, "4" = 6, "12" = 12)[[as.character(x$freq)]],
   criterion = c("BIC", "AIC", "HQ"), trend = FALSE, horizon = 10, runs = 300,
-  skip_extrapolated = TRUE) {
+  skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   criterion <- match.arg(criterion)
   if (length(vars) < 2) stop2("Choose at least two variables.")
   if (length(vars) > 7) stop2("Please use at most seven variables.")
@@ -384,7 +391,7 @@ cm_var <- function(x, vars, max_lag = c("1" = 3, "4" = 6, "12" = 12)[[as.charact
   rt <- vars::roots(m)
   st <- all(rt < 1)
   pt <- vars::serial.test(m, lags.bg = 2, type = "BG")$serial
-  ir <- vars::irf(m, n.ahead = horizon, ortho = TRUE, boot = TRUE, runs = runs, seed = 123)
+  ir <- vars::irf(m, n.ahead = horizon, ortho = TRUE, boot = TRUE, runs = runs, seed = the$seed)
   fe <- vars::fevd(m, n.ahead = horizon)
   cf <- do.call(rbind,
     lapply(vars, function(v) {
@@ -438,6 +445,8 @@ cm_var <- function(x, vars, max_lag = c("1" = 3, "4" = 6, "12" = 12)[[as.charact
 #' @param rank Number of long-run relations. NULL lets the test decide.
 #' @param horizon Number of periods ahead.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @examples
@@ -446,7 +455,8 @@ cm_var <- function(x, vars, max_lag = c("1" = 3, "4" = 6, "12" = 12)[[as.charact
 #' @export
 cm_johansen <- function(x, vars, max_lag = c("1" = 3, "4" = 6, "12" = 12)[[as.character(x$freq)]],
   criterion = c("BIC", "AIC", "HQ"), trend = c("none", "const", "trend"), rank = NULL, horizon = 10,
-  skip_extrapolated = TRUE) {
+  skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   criterion <- match.arg(criterion)
   trend <- match.arg(trend)
   if (length(vars) < 2) stop2("Choose at least two variables.")
@@ -460,16 +470,16 @@ cm_johansen <- function(x, vars, max_lag = c("1" = 3, "4" = 6, "12" = 12)[[as.ch
     i <- k:1
     data.frame(r = 0:(k - 1), stat = j@teststat[i], cv = j@cval[i, "5pct"])
   }
-  T <- g(J[[1]])
+  TT <- g(J[[1]])
   E <- g(J[[2]])
   rk <- function(d) {
     h <- which(d$stat < d$cv)
     if (length(h)) d$r[h[1]] else k
   }
-  r0 <- rk(T)
+  r0 <- rk(TT)
   r <- if (is.null(rank) || is.na(rank)) r0 else as.integer(rank)
-  tb <- data.frame(`Null: rank at most` = as.character(T$r), Trace = num(T$stat),
-    `5% critical` = num(T$cv), `Maximum eigenvalue` = num(E$stat), `5% critical ` = num(E$cv),
+  tb <- data.frame(`Null: rank at most` = as.character(TT$r), Trace = num(TT$stat),
+    `5% critical` = num(TT$cv), `Maximum eigenvalue` = num(E$stat), `5% critical ` = num(E$cv),
     check.names = FALSE)
   tabs <- list("Johansen tests" = tbl(tb,
     paste0("Lags in levels = ", K, " (", criterion,
@@ -510,14 +520,14 @@ cm_johansen <- function(x, vars, max_lag = c("1" = 3, "4" = 6, "12" = 12)[[as.ch
         paste(unique(sub("^D\\.", "", s$Equation)), collapse = ", "), ".") else
         "No variable adjusts significantly to the long-run relationship.")
     vv <- vars::vec2var(J[[1]], r = r)
-    ir <- tryCatch(vars::irf(vv, n.ahead = horizon, boot = TRUE, runs = 200, seed = 123),
+    ir <- tryCatch(vars::irf(vv, n.ahead = horizon, boot = TRUE, runs = 200, seed = the$seed),
       error = function(e) tryCatch(vars::irf(vv, n.ahead = horizon, boot = FALSE),
         error = function(e) NULL))
     if (!is.null(ir)) pl[["Impulse responses (VECM)"]] <- irf_plot(ir, vars)
   }
   new_result("Johansen cointegration test", tx, w, tabs, pl, sample = f$sample,
     verdict = if (r0 > 0 && r0 < k) "good" else "warn",
-    raw = list(trace = T, eigen = E, K = K, rank = r0))
+    raw = list(trace = TT, eigen = E, K = K, rank = r0))
 }
 
 #' Structural breaks: Zivot-Andrews unit root test and Bai-Perron multiple breaks
@@ -603,11 +613,14 @@ cm_breaks <- function(x, y, xvars = character(), model = c("both", "intercept", 
 #' @param taus Quantiles, between 0 and 1.
 #' @param runs Number of bootstrap repetitions.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @export
 cm_quantile <- function(x, y, xvars, taus = c(.1, .25, .5, .75, .9), runs = 500,
-  skip_extrapolated = TRUE) {
+  skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   roles(y, xvars)
   if (!length(xvars)) stop2("Choose at least one explanatory variable.")
   taus <- sort(unique(taus))

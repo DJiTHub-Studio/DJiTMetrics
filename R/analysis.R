@@ -169,12 +169,8 @@ info_crit <- function(rss, m, p, criterion) {
 # Finite-sample critical values: the Pesaran, Shin and Smith (2001) design with
 # N observations. One QR per draw gives both the F and the t statistic, because
 # the tested columns are placed last.
-sim_bounds <- function(case, k, N, alpha, R = 40000L, seed = 123) {
-  if (exists(".Random.seed", globalenv())) {
-    old <- get(".Random.seed", globalenv())
-    on.exit(assign(".Random.seed", old, globalenv()))
-  }
-  set.seed(seed)
+sim_bounds <- function(case, k, N, alpha, R = 40000L, seed = the$seed) {
+  fixed_seed(seed)
   n <- N - 1L
   det <- cbind(rep(1, n), if (case %in% 4:5) seq_len(n))
   p <- ncol(det) + k + 1L
@@ -198,7 +194,7 @@ sim_bounds <- function(case, k, N, alpha, R = 40000L, seed = 123) {
     f[i,] <- c(a[1], b[1])
     t[i,] <- c(a[2], b[2])
   }
-  list(F = apply(f, 2, quantile, 1 - alpha, names = FALSE),
+  list(FF = apply(f, 2, quantile, 1 - alpha, names = FALSE),
     t = apply(t, 2, quantile, alpha, names = FALSE))
 }
 
@@ -217,6 +213,8 @@ CASES <- c("Constant, no trend (Case 3, most common)" = 3,
 #' @param order NULL to choose lags automatically, or a vector of lags (dependent first).
 #' @param small_sample Use small-sample critical values?
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @examples
@@ -225,7 +223,9 @@ CASES <- c("Constant, no trend (Case 3, most common)" = 3,
 #' @export
 cm_ardl <- function(x, y, xvars, fixed = character(), case = 3,
   max_lag = c("1" = 2, "4" = 4, "12" = 6)[[as.character(x$freq)]],
-  criterion = c("BIC", "AIC", "HQ"), order = NULL, small_sample = FALSE, skip_extrapolated = TRUE) {
+  criterion = c("BIC", "AIC", "HQ"), order = NULL, small_sample = FALSE, skip_extrapolated = TRUE,
+  seed = 123) {
+  use_seed(seed)
   criterion <- match.arg(criterion)
   max_lag <- as.integer(max_lag)
   need_series(x)
@@ -305,19 +305,19 @@ cm_ardl <- function(x, y, xvars, fixed = character(), case = 3,
       cv = data.frame(Level = c("10%", "5%", "1%"), Lower_I0 = vapply(a, `[`, 1, 1, 2),
         Upper_I1 = vapply(a, `[`, 1, 1, 3)))
   }
-  F <- bnd(ARDL::bounds_f_test)
-  T <- if (case %in% c(3, 5)) bnd(ARDL::bounds_t_test)
+  FF <- bnd(ARDL::bounds_f_test)
+  TT <- if (case %in% c(3, 5)) bnd(ARDL::bounds_t_test)
   if (small_sample) {
     z <- sim_bounds(case, k, N, al)
-    F$cv[2:3] <- z$F
-    if (!is.null(T)) T$cv[2:3] <- z$t
+    FF$cv[2:3] <- z$FF
+    if (!is.null(TT)) TT$cv[2:3] <- z$t
   }
   dec <- function(b, sgn = 1) {
     s <- sgn * b$stat
     if (s > sgn * b$cv$Upper_I1[2]) "yes" else if (s < sgn * b$cv$Lower_I0[2]) "no" else "unclear"
   }
-  fdec <- dec(F)
-  tdec <- if (!is.null(T)) dec(T, -1)
+  fdec <- dec(FF)
+  tdec <- if (!is.null(TT)) dec(TT, -1)
   coint <- if (fdec == "yes" && (is.null(tdec) || tdec == "yes")) "yes" else if (fdec == "no") "no" else
     "unclear"
   tab <- function(cf) data.frame(Term = rownames(cf), Coefficient = cf[, 1], Std_error = cf[, 2],
@@ -416,7 +416,7 @@ cm_ardl <- function(x, y, xvars, fixed = character(), case = 3,
   if (coint != "yes") w("Cointegration is not confirmed, so do not interpret the long-run coefficients as an equilibrium relationship.")
   res <- list(y = y, x = xvars, fixed = fixed, order = setNames(order, c(y, xvars)), case = case,
     criterion = criterion, tried = tried, max_lag = max_lag, sample = labels_of(x)[s][c(1, n)],
-    N = N, F = F, T = T, fdec = fdec, tdec = tdec, coint = coint, long = lr, short = sr,
+    N = N, FF = FF, TT = TT, fdec = fdec, tdec = tdec, coint = coint, long = lr, short = sr,
     level = lev, diag = dg, cusum = cus, r2 = summary(m)$r.squared, r2a = summary(m)$adj.r.squared,
     ect = ect, warnings = warn, small_sample = small_sample, model = m, orders = ur, freq = x$freq,
     est = est,
@@ -433,15 +433,15 @@ pnum <- function(p) ifelse(is.na(p), "", ifelse(p < .001, "<0.001", num(p)))
 ardl_text <- function(r) {
   o <- paste0("ARDL(", paste(r$order, collapse = ", "), ")")
   a <- paste0("The selected model is ", o, ", estimated on ", r$N, " observations.")
-  cv <- r$F$cv[2,]
-  b <- paste0("The bounds F-statistic is ", num(r$F$stat), ". At the 5% level the bounds are ",
+  cv <- r$FF$cv[2,]
+  b <- paste0("The bounds F-statistic is ", num(r$FF$stat), ". At the 5% level the bounds are ",
     num(cv$Lower_I0), " and ", num(cv$Upper_I1), ". ",
     switch(r$fdec,
       yes = "The statistic is above the upper bound, which points to a long-run relationship.",
       no = "The statistic is below the lower bound, so there is no evidence of a long-run relationship.",
       unclear = "The statistic falls between the bounds, so the test is inconclusive."),
-    if (!is.null(r$T)) paste0(" The bounds t-statistic is ", num(r$T$stat), " (5% bounds ",
-      num(r$T$cv$Lower_I0[2]), " and ", num(r$T$cv$Upper_I1[2]), "), which ",
+    if (!is.null(r$TT)) paste0(" The bounds t-statistic is ", num(r$TT$stat), " (5% bounds ",
+      num(r$TT$cv$Lower_I0[2]), " and ", num(r$TT$cv$Upper_I1[2]), "), which ",
       switch(r$tdec, yes = "supports cointegration.", no = "does not support cointegration.",
         unclear = "is inconclusive."),
       if (r$fdec == "yes" && r$tdec != "yes") " Because the two tests do not agree, cointegration is not confirmed."))

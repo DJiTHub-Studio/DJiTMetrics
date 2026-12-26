@@ -14,7 +14,8 @@ cm_did(
   comparison = c("never", "notyet"),
   leads = 5,
   lags = 5,
-  skip_extrapolated = TRUE
+  skip_extrapolated = TRUE,
+  seed = 123
 )
 }
 \arguments{
@@ -38,6 +39,9 @@ variable together with \code{start}.}
 \item{lags}{Periods to show after treatment.}
 
 \item{skip_extrapolated}{Leave out extrapolated values? Interpolated values are always kept.}
+
+\item{seed}{Start value for random numbers, so that results can be repeated. \code{NULL}
+uses the current state of R's random number generator.}
 }
 \value{
 A \code{cm_result} object: a list with the tables, a plot, plain-language text,

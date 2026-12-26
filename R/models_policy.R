@@ -39,9 +39,9 @@ first_treated <- function(x, treat, start) {
 # Callaway and Sant'Anna (2021) with the did package. Y: periods x units, g: first treated period (Inf = never)
 cs_fit <- function(Y, g, X3, notyet, leads, lags) {
   n <- ncol(Y)
-  T <- nrow(Y)
-  d <- data.frame(id = rep(seq_len(n), each = T), t = rep(seq_len(T), n), y = as.vector(Y),
-    g = rep(ifelse(is.finite(g), g, 0), each = T))
+  TT <- nrow(Y)
+  d <- data.frame(id = rep(seq_len(n), each = TT), t = rep(seq_len(TT), n), y = as.vector(Y),
+    g = rep(ifelse(is.finite(g), g, 0), each = TT))
   xf <- ~1
   if (!is.null(X3)) {
     k <- dim(X3)[3]
@@ -66,12 +66,12 @@ cs_fit <- function(Y, g, X3, notyet, leads, lags) {
 
 # Goodman-Bacon (2021) weights: how much of the two-way estimate comes from each kind of comparison
 bacon <- function(Y, g) {
-  T <- nrow(Y)
+  TT <- nrow(Y)
   n <- length(g)
   gs <- sort(unique(g))
   nk <- vapply(gs, function(a) mean(g == a), 1)
-  Db <- ifelse(is.finite(gs), (T - gs + 1) / T, 0)
-  M <- vapply(gs, function(a) rowMeans(Y[, g == a, drop = FALSE]), numeric(T))
+  Db <- ifelse(is.finite(gs), (TT - gs + 1) / TT, 0)
+  M <- vapply(gs, function(a) rowMeans(Y[, g == a, drop = FALSE]), numeric(TT))
   R <- list()
   add <- function(k, w, b) R[[length(R) + 1]] <<- data.frame(type = k, w = w, b = b)
   did <- function(i, j, pre, post) (mean(M[post, i]) - mean(M[pre, i])) -
@@ -81,7 +81,7 @@ bacon <- function(Y, g) {
     if (is.infinite(gs[j])) {
       if (gs[i] > 1) add("Treated against never treated",
         (nk[i] + nk[j])^2 * nij * (1 - nij) * Db[i] * (1 - Db[i]),
-        did(i, j, 1:(gs[i] - 1), gs[i]:T))
+        did(i, j, 1:(gs[i] - 1), gs[i]:TT))
     } else {
       mu <- 1 - Db[i] + Db[j]
       if (gs[i] > 1) add("Earlier against later treated",
@@ -91,7 +91,7 @@ bacon <- function(Y, g) {
       if (Db[i] > 0) add(
         if (gs[i] > 1) "Later against already treated" else "Later against always treated",
         ((nk[i] + nk[j]) * Db[i])^2 * nij * (1 - nij) * Db[j] / Db[i] * (Db[i] - Db[j]) / Db[i],
-        did(j, i, gs[i]:(gs[j] - 1), gs[j]:T))
+        did(j, i, gs[i]:(gs[j] - 1), gs[j]:TT))
     }
   }
   R <- do.call(rbind, R)
@@ -122,6 +122,8 @@ event_plot <- function(E, ylab, note) ggplot2::ggplot(E, ggplot2::aes(.data$e, .
 #' @param leads Periods to show before treatment.
 #' @param lags Periods to show after treatment.
 #' @param skip_extrapolated Leave out extrapolated values? Interpolated values are always kept.
+#' @param seed Start value for random numbers, so that results can be repeated. \code{NULL}
+#'   uses the current state of R's random number generator.
 #' @return A \code{cm_result} object: a list with the tables, a plot, plain-language text,
 #'   warnings, the settings used and the raw estimates (\code{raw}).
 #' @examples
@@ -131,7 +133,8 @@ event_plot <- function(E, ylab, note) ggplot2::ggplot(E, ggplot2::aes(.data$e, .
 #' }
 #' @export
 cm_did <- function(x, y, treat, start = "", controls = character(), estimator = c("cs", "twfe"),
-  comparison = c("never", "notyet"), leads = 5, lags = 5, skip_extrapolated = TRUE) {
+  comparison = c("never", "notyet"), leads = 5, lags = 5, skip_extrapolated = TRUE, seed = 123) {
+  use_seed(seed)
   estimator <- match.arg(estimator)
   comparison <- match.arg(comparison)
   need_panel(x)
@@ -261,7 +264,7 @@ cm_did <- function(x, y, treat, start = "", controls = character(), estimator = 
   E2 <- rbind(E2, data.frame(e = -1, est = 0, lo = NA, hi = NA, se = NA))
   E2 <- E2[order(E2$e),]
   E2$s <- ifelse(E2$e < 0, "Before treatment", "After treatment")
-  T <- list("Effect of treatment" = coef_table(cf,
+  TT <- list("Effect of treatment" = coef_table(cf,
     paste0(STAR_NOTE,
       if (estimator == "cs") paste0(
         " Callaway and Sant'Anna (2021), group-size weighted average of all effects after treatment; comparison group: ",
@@ -270,7 +273,7 @@ cm_did <- function(x, y, treat, start = "", controls = character(), estimator = 
           if (cs$est == "dr") "doubly robust estimator" else "regression adjustment"),
         ".") else " Unit and period fixed effects, standard errors clustered by unit.")))
   zt <- E2$est / E2$se
-  T[["Effects by period relative to treatment"]] <- tbl(
+  TT[["Effects by period relative to treatment"]] <- tbl(
     data.frame(Period = ifelse(E2$e > 0, paste0("+", E2$e), E2$e),
       Effect = paste0(num(E2$est, 4), stars(2 * stats::pnorm(-abs(zt)))),
       `Std. error` = ifelse(is.na(E2$se), "", num(E2$se, 4)),
@@ -280,18 +283,18 @@ cm_did <- function(x, y, treat, start = "", controls = character(), estimator = 
     paste0("Period 0 is the first treated period. ",
       if (estimator == "cs") "Intervals are simultaneous: they hold for all periods together." else
         paste0("The first and last period also include all earlier and later ones.")))
-  if (!is.null(pre2)) T[["Parallel trends check"]] <- tbl(
+  if (!is.null(pre2)) TT[["Parallel trends check"]] <- tbl(
     data.frame(Test = "All effects before treatment are zero", `Chi-square` = num(pre2[[1]]),
       `p-value` = pnum(pre2[[2]]), Result = if (pre2[[2]] > .05) "Pass" else "Problem",
       check.names = FALSE),
     "A pass supports the parallel trends assumption but does not prove it.")
   if (estimator == "cs") {
-    if (stag) T[["Effects by treatment group"]] <- tbl(
+    if (stag) TT[["Effects by treatment group"]] <- tbl(
       data.frame(`First treated` = l[G$g + off], Units = as.character(G$n),
         Effect = paste0(num(G$est, 4), stars(2 * stats::pnorm(-abs(G$est / G$se)))),
         `Std. error` = num(G$se, 4), check.names = FALSE),
       STAR_NOTE)
-    T[["Two-way fixed effects, for comparison"]] <- coef_table(twc,
+    TT[["Two-way fixed effects, for comparison"]] <- coef_table(twc,
       "Standard errors clustered by unit.")
   }
   bad <- 0
@@ -299,7 +302,7 @@ cm_did <- function(x, y, treat, start = "", controls = character(), estimator = 
     a <- stats::aggregate(cbind(w, wb = w * b) ~ type, ba, sum)
     a <- a[order(-a$w),]
     bad <- sum(a$w[grepl("^Later", a$type)])
-    T[["Where the two-way estimate comes from (Goodman-Bacon)"]] <- tbl(
+    TT[["Where the two-way estimate comes from (Goodman-Bacon)"]] <- tbl(
       data.frame(Comparison = a$type, Weight = paste0(num(100 * a$w, 1), "%"),
         `Average effect` = num(a$wb / a$w, 4), check.names = FALSE),
       "Comparisons with already treated units can bias the two-way estimate when effects change over time.")
@@ -357,7 +360,7 @@ cm_did <- function(x, y, treat, start = "", controls = character(), estimator = 
         " and ", sum(!is.finite(g)),
         " never treated). Standard errors are then unreliable. With one or a few treated units, use synthetic control."),
       if (length(controls)) "Controls must not be affected by the treatment themselves."),
-    T,
+    TT,
     list(
       "Event study" = event_plot(E2, paste("Effect on", y),
         if (estimator == "cs") "Simultaneous 95% intervals" else "95% intervals"),
@@ -545,7 +548,7 @@ cm_synth <- function(x, y, unit, start, predictors = character(), exclude = char
         if (any(!show)) " with a reasonable fit before treatment", "."))
   w <- sort(m$w[m$w > .001], decreasing = TRUE)
   i <- per >= s
-  T <- list(
+  TT <- list(
     "Effect of treatment" = tbl(
       data.frame(
         Measure = c("Average effect after treatment", "Effect in the last period",
@@ -565,7 +568,7 @@ cm_synth <- function(x, y, unit, start, predictors = character(), exclude = char
         c(z[[unit]], sum(z[ok] * m$w), mean(z[ok]))
       },
       numeric(3))
-    T[["Balance before treatment"]] <- tbl(data.frame(Variable = predictors, Treated = sig(Q[1,]),
+    TT[["Balance before treatment"]] <- tbl(data.frame(Variable = predictors, Treated = sig(Q[1,]),
       Synthetic = sig(Q[2,]), `Average of others` = sig(Q[3,]), check.names = FALSE))
   }
   new_result(paste0("Synthetic control: ", unit),
@@ -586,7 +589,7 @@ cm_synth <- function(x, y, unit, start, predictors = character(), exclude = char
       if (length(ok) < length(don)) paste0("Left out because of missing data: ",
         paste(utils::head(setdiff(don, ok), 8), collapse = ", "), "."),
       "Leave out units that had a similar policy or were affected by this one."),
-    T, list("Actual and synthetic outcome" = g1, "Gap and placebo tests" = g2),
+    TT, list("Actual and synthetic outcome" = g1, "Gap and placebo tests" = g2),
     stats = c(`Average effect` = eff, `Placebo p` = p), y = y, sample = l[range(per)],
     verdict = if (poor || p > .1) "warn" else "good",
     raw = list(w = m$w, gap = m$gap, ratio = ratio, p = p))
@@ -694,7 +697,7 @@ cm_rdd <- function(x, y, running, cutoff = 0, treat = "", controls = character()
     TRUE))
   cf <- data.frame(Term = "Effect at the cutoff", Coefficient = m$b, Std_error = m$se,
     t_value = m$b / m$se, p_value = m$pr)
-  T <- list("Effect at the cutoff" = tbl(
+  TT <- list("Effect at the cutoff" = tbl(
     data.frame(Estimate = paste0(num(m$b, 4), stars(m$pr)), `Std. error` = num(m$se, 4),
       `Robust p-value` = pnum(m$pr),
       `Robust 95% interval` = paste0("[", num(m$lo, 4), ", ", num(m$hi, 4), "]"),
@@ -704,18 +707,18 @@ cm_rdd <- function(x, y, running, cutoff = 0, treat = "", controls = character()
       kernel, " weights and ", if (bandwidth > 0) "a chosen" else "an MSE-optimal",
       " bandwidth. The p-value and interval are bias-corrected and robust (Calonico, Cattaneo and Titiunik, 2014), so the interval is not centred on the estimate.",
       if (!is.null(cl)) " Clustered by unit.")))
-  if (fz) T[["First stage"]] <- tbl(
+  if (fz) TT[["First stage"]] <- tbl(
     data.frame(`Jump in treatment` = num(m$t1), `Robust p-value` = pnum(m$p1),
       `F-statistic` = num(m$z1^2, 1), check.names = FALSE),
     "How much the chance of treatment jumps at the cutoff. An F-statistic above 10 is a common minimum.")
-  T[["Manipulation test"]] <- tbl(
+  TT[["Manipulation test"]] <- tbl(
     data.frame(Test = paste("Density of", running, "is continuous at the cutoff"),
       Statistic = if (is.na(den[1])) "" else num(den[1]), `p-value` = pnum(den[2]),
       Result = if (is.na(den[2])) "Not available" else if (den[2] > .05) "Pass" else "Problem",
       check.names = FALSE),
     "Cattaneo, Jansson and Ma (2020). A problem suggests that units could choose their side of the cutoff.")
-  T[["Results under other choices"]] <- tbl(Tb, STAR_NOTE)
-  T[["Placebo checks"]] <- tbl(Pc, "None of these should be significant.")
+  TT[["Results under other choices"]] <- tbl(Tb, STAR_NOTE)
+  TT[["Placebo checks"]] <- tbl(Pc, "None of these should be significant.")
   # binned means with a separate curve on each side
   span <- if (max(X) - cutoff > 0) c(max(min(X), cutoff - 3 * m$h), min(max(X), cutoff + 3 * m$h)) else
     range(X)
@@ -787,7 +790,7 @@ cm_rdd <- function(x, y, running, cutoff = 0, treat = "", controls = character()
       if (length(unique(X)) < 50) paste0(running, " takes only ", length(unique(X)),
         " different values. Standard errors can then be too small."),
       "The effect holds for units near the cutoff only. It may differ for others."),
-    T,
+    TT,
     list("Regression discontinuity plot" = g1, "Effect under other bandwidths" = g2,
       "Observations around the cutoff" = g3),
     cf, c(Observations = m$n, Bandwidth = m$h), y, verdict = if (dp) "good" else "warn",

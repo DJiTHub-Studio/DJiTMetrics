@@ -1,3 +1,10 @@
+# DJiTMetrics 1.0.0
+
+* First full release, prepared for submission to CRAN. Versions 0.x were development versions.
+* Methods that use random numbers have a new argument `seed`. The default gives the same results as before;
+  `NULL` uses the current state of R's random number generator.
+* The description of the package names the main published methods.
+
 # DJiTMetrics 0.8.1
 
 * Quarterly and monthly dates in Stata files are read correctly with haven 2.6 and later.

@@ -32,20 +32,20 @@ cm_local_projections <- function(x, y, shock, controls = character(), lags = 2, 
     D <- as.matrix(x$data[vs])
     if (skip_extrapolated) D[rowSums(as.matrix(x$flags[vs]) == 2) > 0,] <- NA
     id <- match(x$ent, units_of(x))
-    T <- n_periods(x)
+    TT <- n_periods(x)
     smp <- p$sample
     wrn <- p$warn
   } else {
     f <- ts_frame(x, vs, skip_extrapolated, 30)
     D <- as.matrix(f$d)
-    T <- nrow(D)
-    id <- rep(1, T)
+    TT <- nrow(D)
+    id <- rep(1, TT)
     smp <- f$sample
     wrn <- f$warn
   }
   by <- function(v, fn) unlist(lapply(split(v, id), fn), use.names = FALSE)
   L <- function(v, j) by(v, function(z) lagv(z, j))
-  tm <- rep(seq_len(T), max(id))
+  tm <- rep(seq_len(TT), max(id))
   X <- cbind(D[, shock], if (length(controls)) D[, controls],
     if (lags) do.call(cbind,
       lapply(1:lags, function(j) vapply(vs, function(v) L(D[, v], j), numeric(nrow(D))))))
@@ -120,7 +120,7 @@ cm_local_projections <- function(x, y, shock, controls = character(), lags = 2, 
         " periods ahead could be estimated with this sample."),
       if (pan && length(unique(id)) < 30) paste0("Only ", length(unique(id)),
         " units. Clustered standard errors need about 30 or more."),
-      if (pan && T < 20) "With few periods, unit effects and lags of the dependent variable cause some bias.",
+      if (pan && TT < 20) "With few periods, unit effects and lags of the dependent variable cause some bias.",
       "The result shows cause and effect only if the shock is unexpected and not driven by the dependent variable."),
     list("Response by horizon" = tbl(
       data.frame(`Periods ahead` = as.character(h), Response = paste0(num(b, 4), stars(pv)),
