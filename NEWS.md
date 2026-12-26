@@ -4,6 +4,8 @@
 * Methods that use random numbers have a new argument `seed`. The default gives the same results as before;
   `NULL` uses the current state of R's random number generator.
 * The description of the package names the main published methods.
+* Removed the World Bank download (`cm_worldbank()`). Open your own data file, or practise with the
+  example data. Files you downloaded from the World Bank yourself still open as before.
 
 # DJiTMetrics 0.8.1
 

@@ -8,11 +8,11 @@ Authors@R: c(
     person("DJiTHub", role = "cph"))
 Copyright: file inst/COPYRIGHTS
 Description: A browser-based interface that runs established R packages for
-    researchers who do not write code. Import, download and clean time series and
-    panel data, fill gaps, convert frequencies, extrapolate, draw charts, choose a
+    researchers who do not write code. Import and clean time series and panel
+    data, fill gaps, convert frequencies, extrapolate, draw charts, choose a
     method, estimate time series, panel, survey, policy evaluation, quantile,
-    volatility and connectedness models, check robustness, and export the results
-    to 'Word', 'Excel' and 'LaTeX'. Methods include the bounds test for
+    volatility and connectedness models, check robustness, and export the
+    results to 'Word', 'Excel' and 'LaTeX'. Methods include the bounds test for
     cointegration of Pesaran, Shin and Smith (2001) <doi:10.1002/jae.616>,
     difference-in-differences with several periods of Callaway and Sant'Anna
     (2021) <doi:10.1016/j.jeconom.2020.12.001>, and dynamic connectedness based
@@ -25,7 +25,7 @@ BugReports: https://github.com/DJiTHub-Studio/DJiTMetrics/issues
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
 Imports: shiny, bslib, DT, readxl, ggplot2, urca, forecast, plm,
-        quantreg, vars, sandwich, jsonlite, lmtest, strucchange, ARDL,
+        quantreg, vars, sandwich, lmtest, strucchange, ARDL,
         MASS, officer, flextable, datasets, grDevices, stats, utils,
         withr
 Suggests: did, Synth, rdrobust, rddensity, ConnectednessApproach, zoo,
@@ -38,6 +38,6 @@ Collate: 'engines.R' 'data.R' 'colours.R' 'clean.R' 'fill.R' 'extend.R'
         'analysis.R' 'plots.R' 'result.R' 'report.R' 'models_ts.R'
         'models_fin.R' 'connect_versions.R' 'models_panel.R'
         'models_policy.R' 'models_panel2.R' 'models_survey.R'
-        'models_ts2.R' 'models_ml.R' 'validation.R' 'worldbank.R'
+        'models_ts2.R' 'models_ml.R' 'validation.R'
         'methods.R' 'app.R'
 RoxygenNote: 7.3.1

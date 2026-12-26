@@ -33,7 +33,7 @@ mdasauki@gmail.com.
 | Tab | Purpose |
 |---|---|
 | Guide | Your question becomes a step-by-step plan, with buttons for each step |
-| 1. Data | Excel, CSV, Stata, SPSS, SAS or World Bank download; panel columns; years-across-columns files; saved projects |
+| 1. Data | Your own Excel, CSV, Stata, SPSS or SAS file, or example data for practice; panel columns; years-across-columns files; saved projects |
 | 2. Clean and transform | Text to numbers, missing codes, outliers, logs, differences and returns, ratios, interactions, dummies, groups to 0/1, sample |
 | 3. Fill gaps | Six interpolation methods, method comparison, conversion to a higher or lower frequency |
 | 4. Extend | Six extrapolation methods, forward or backward, with 95% intervals |

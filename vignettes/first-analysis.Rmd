@@ -33,8 +33,8 @@ DJiTMetrics::run_djitmetrics()
 ## Step 2. Open your data
 
 Go to **1. Data**. Click **Browse** to open an Excel, CSV, Stata, SPSS or SAS
-file. For this tour, choose *Danish money demand* under **Or try an example** and
-click **Open example**.
+file. For this tour, choose *Denmark money demand* under
+**Or practise with example data** and click **Open example**.
 
 Check the bar at the top. It shows the number of rows, the period and the number
 of variables. If your own dates are not recognised, choose the date column and

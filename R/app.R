@@ -82,24 +82,7 @@ cm_ui <- function() bslib::page_navbar(title = "DJiTMetrics", id = "tab",
               ".sas7bdat")),
           uiOutput("sheet_ui"),
           help_p("Variable names in the first row, one row per period (and per country or firm for panels). Your data stay on this computer.")),
-        panel("Time and panel columns", pick("time", "Which column holds the dates?", FALSE),
-          pick("unit", "Which column holds the countries or firms? (panel data only)", FALSE),
-          go("set_time", "Apply"),
-          help_p("Works with 1990, 1990Q1, 1990-01, Jan 1990 and full dates."),
-          actionButton("show_wide", "My years are across the columns",
-            class = "btn-outline-primary w-100")),
-        panel("Download from the World Bank",
-          selectInput("wb_group", "Add a group of countries", c("", names(WB_GROUPS))),
-          selectizeInput("wb_c", "Countries", NULL, multiple = TRUE,
-            options = list(plugins = list("remove_button"), placeholder = "Type a name")),
-          selectizeInput("wb_i", "Indicators (or type any World Bank code)", NULL, multiple = TRUE,
-            options = list(plugins = list("remove_button"), create = TRUE,
-              placeholder = "Type a word, e.g. GDP")),
-          div(class = "pair", numericInput("wb_from", "From", 1990, 1960, 2100),
-            numericInput("wb_to", "To", as.integer(format(Sys.Date(), "%Y")) - 1, 1961, 2100)),
-          go("do_wb", "Download"),
-          help_p("Needs internet. Only your country and indicator choices are sent.")),
-        panel("Or try an example",
+        panel("Or practise with example data",
           selectInput("ex", NULL,
             c("Practice data with problems (simulated)" = "practice",
               "Denmark money demand (quarterly)" = "denmark",
@@ -111,6 +94,12 @@ cm_ui <- function() bslib::page_navbar(title = "DJiTMetrics", id = "tab",
               "Birth weight survey (189 mothers)" = "birthweight",
               stats::setNames(names(PAPER_DATA), paste("Connectedness data:", unlist(PAPER_DATA))))),
           actionButton("do_ex", "Open example", class = "btn-outline-primary w-100")),
+        panel("Time and panel columns", pick("time", "Which column holds the dates?", FALSE),
+          pick("unit", "Which column holds the countries or firms? (panel data only)", FALSE),
+          go("set_time", "Apply"),
+          help_p("Works with 1990, 1990Q1, 1990-01, Jan 1990 and full dates."),
+          actionButton("show_wide", "My years are across the columns",
+            class = "btn-outline-primary w-100")),
         panel("Keep my work",
           checkboxInput("keep", "Save my last session on this computer, so I can continue later",
             file.exists(consent_path())),
@@ -426,24 +415,6 @@ cm_server <- function(input, output, session) {
         column = "Year")
     }
   })
-  WC <- wb_countries()
-  WI <- wb_indicators()
-  updateSelectizeInput(session, "wb_c", choices = setNames(WC$code, WC$name))
-  updateSelectizeInput(session, "wb_i", choices = setNames(WI$code, WI$label))
-  observeEvent(input$wb_group, if (nzchar(input$wb_group)) {
-    updateSelectizeInput(session, "wb_c", selected = union(input$wb_c, WB_GROUPS[[input$wb_group]]))
-    updateSelectInput(session, "wb_group", selected = "")
-  })
-  observeEvent(input$do_wb, {
-    a <- list(countries = input$wb_c, indicators = input$wb_i, from = input$wb_from,
-      to = input$wb_to)
-    x <- guard(
-      withProgress(message = "Downloading from the World Bank...", do.call(cm_worldbank, a)))
-    start(x,
-      paste0("dat <- cm_worldbank(",
-        paste(names(a), vapply(a, code_arg, ""), sep = " = ", collapse = ", "), ")"),
-      FALSE)
-  })
   observeEvent(input$undo, {
     n <- length(rv$hist)
     if (!n) return()
@@ -462,7 +433,7 @@ cm_server <- function(input, output, session) {
   })
   output$status <- renderUI({
     x <- rv$x
-    if (is.null(x)) return("No data yet. Open a file, download data or choose an example on tab 1.")
+    if (is.null(x)) return("No data yet. Open a file or choose an example on tab 1.")
     l <- period_labels(x)
     e <- sum(unlist(x$flags) > 0)
     tagList(if (is_panel(x)) span(strong(length(units_of(x))), " units"),
